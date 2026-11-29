@@ -13,10 +13,16 @@ spec:
     spec:
       containers:
         - name: api
-          image: flagship-api:0.3
+          image: flagship-api:0.4
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 2
+            failureThreshold: 3
           resources:
             requests:
               cpu: 100m
