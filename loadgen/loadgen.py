@@ -35,6 +35,7 @@ async def run(url: str, base: float, amplitude: float, period: float,
     in_flight: set[asyncio.Task] = set()
 
     async with httpx.AsyncClient(timeout=30, limits=limits) as client:
+        print(time.strftime("started at %Y-%m-%d %H:%M:%S"))
         start = time.monotonic()
         next_send = start
         last_report = start
@@ -61,6 +62,7 @@ async def run(url: str, base: float, amplitude: float, period: float,
             next_send += 1 / rate
             await asyncio.sleep(max(0, next_send - time.monotonic()))
     print(f"done: {stats}")
+    print(time.strftime("ended at %Y-%m-%d %H:%M:%S"))
 
 
 if __name__ == "__main__":
@@ -73,6 +75,14 @@ if __name__ == "__main__":
     parser.add_argument("--spike-length", type=float, default=30, help="seconds each spike lasts")
     parser.add_argument("--spike-height", type=float, default=0, help="extra requests per second during a spike")
     parser.add_argument("--duration", type=float, default=60, help="seconds to run")
+    parser.add_argument("--warmup", type=float, default=0, help="seconds of light, unmeasured traffic before the run")
     args = parser.parse_args()
+
+    if args.warmup > 0:
+        print(f"warm-up: {args.warmup:.0f}s at {args.base} req/s (not part of the run)")
+        # Same function, but flat traffic: no wave (amplitude 0) and no spikes (height 0).
+        asyncio.run(run(args.url, args.base, 0, args.period,
+                        args.spike_every, args.spike_length, 0, args.warmup))
+
     asyncio.run(run(args.url, args.base, args.amplitude, args.period,
-                args.spike_every, args.spike_length, args.spike_height, args.duration))
+                    args.spike_every, args.spike_length, args.spike_height, args.duration))
