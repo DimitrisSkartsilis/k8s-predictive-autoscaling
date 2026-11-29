@@ -29,3 +29,28 @@
 - Setup: same as Run 1, started cold (1 pod); charger plugged in, no other heavy processes
 - Result: 870 sent, 866 ok, 4 failed
 - Data: data/run3.csv (exported 14:42–14:54)
+
+## Run 4: repeat with warm-up
+
+- Date and time: 2026-11-29, measured run ~16:23:05–16:33:05 (60s warm-up before, not measured)
+- Command: same as Run 1, plus `--warmup 60`
+- Setup: same as Run 3 (charger plugged in, started cold at 1 pod)
+- Result: 870 sent, 863 ok, 7 failed
+- Data: data/run4.csv (exported 16:23–16:35)
+
+## Run 5: repeat with warm-up and readiness probe
+
+- Date and time: 2026-11-29, 20:35:17–20:45:18 (60s warm-up before, not measured)
+- Command: same as Run 4
+- Setup: same as Run 4, plus readiness probe on /health (image 0.4)
+- Result: 870 sent, 866 ok, 4 failed
+- Data: data/run5.csv (exported 20:35–20:47)
+- Status: excluded from comparisons (monitoring gap: VM stall at ~20:44, Prometheus restarted by its liveness probe, ~2 min of missing data)
+
+## Run 6: repeat with warm-up and readiness probe (replaces Run 5)
+
+- Date and time: 2026-11-29, 20:58:21–21:08:21 (60s warm-up before, not measured)
+- Command: same as Run 4
+- Setup: same as Run 5 (readiness probe, image 0.4)
+- Result: 870 sent, 870 ok, 0 failed
+- Data: data/run6.csv (exported 20:59–21:11, warm-up excluded)
