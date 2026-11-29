@@ -4,6 +4,7 @@ using Prometheus;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
+builder.Services.AddHealthChecks();     // registers the health check system
 
 var app = builder.Build();
 app.UseRouting();
@@ -41,6 +42,7 @@ app.MapGet("/work", (int? iterations) =>
 });
 
 app.MapMetrics();
+app.MapHealthChecks("/health");         // answers 200 "Healthy" when the app is up
 app.Run();
 
 record CreateDocumentRequest(string Title, string Content);
