@@ -1,4 +1,5 @@
 import pandas as pd
+import matplotlib.pyplot as plt
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 df = pd.read_csv("../data/wikipedia_hourly.csv", index_col="time_utc", parse_dates=True)
@@ -30,3 +31,17 @@ mape = (error.abs() / test["target"]).mean() * 100
 print(f"Trained on {len(train)} hours, tested on {len(test)} hours")
 print(f"{'gradient boosting':<26}{mae:>15.3f}{mape:>8.1f}%")
 print(f"{'(to beat: same hour yesterday)':<26}{0.272:>15.3f}{3.5:>8.1f}%")
+
+# Plot the test week: actual traffic vs the two best forecasts.
+yesterday_mape = ((test["lag_24"] - test["target"]).abs() / test["target"]).mean() * 100
+
+plt.figure(figsize=(14, 5))
+plt.plot(test.index, test["target"] / 1e6, label="actual", color="black", linewidth=2)
+plt.plot(test.index, test["lag_24"] / 1e6, label=f"same hour yesterday ({yesterday_mape:.1f}%)", linestyle="--")
+plt.plot(test.index, prediction / 1e6, label=f"gradient boosting ({mape:.1f}%)")
+plt.title("Test week (22–28 Nov 2026, UTC): one-hour-ahead forecasts of English Wikipedia traffic")
+plt.ylabel("million views / hour")
+plt.legend()
+plt.tight_layout()
+plt.savefig("../docs/forecast_test_week.png", dpi=120)
+plt.show()
