@@ -54,3 +54,4 @@
 - Setup: same as Run 5 (readiness probe, image 0.4)
 - Result: 870 sent, 870 ok, 0 failed
 - Data: data/run6.csv (exported 20:59–21:11, warm-up excluded)
+- Environment: no restarts during the run (all restart counts unchanged since 20:44)
