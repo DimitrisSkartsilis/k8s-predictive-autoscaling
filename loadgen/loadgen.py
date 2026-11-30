@@ -1,14 +1,17 @@
 import argparse
 import asyncio
+import csv                                    # NEW
 import math
 import time
 
 import httpx
 
+
 def target_rps(elapsed: float, base: float, amplitude: float, period: float) -> float:
     """Requests per second at this moment: base plus a smooth wave."""
     wave = (1 - math.cos(2 * math.pi * elapsed / period)) / 2   # goes 0 → 1 → 0 over one period
     return base + amplitude * wave
+
 
 def spike_rps(elapsed: float, every: float, length: float, height: float) -> float:
     """Extra requests per second during a spike; 0 outside spikes."""
@@ -16,6 +19,26 @@ def spike_rps(elapsed: float, every: float, length: float, height: float) -> flo
         return 0
     in_spike = (elapsed % every) < length       # the first `length` seconds of each interval
     return height if in_spike else 0
+
+
+def load_trace(path: str, day: str, min_rps: float, max_rps: float) -> list[float]:   # NEW
+    """Read one day's 24 hourly views and scale them to [min_rps, max_rps]."""
+    with open(path, newline="") as f:
+        views = [float(row["views"]) for row in csv.DictReader(f) if row["time_utc"].startswith(day)]
+    if len(views) != 24:
+        raise SystemExit(f"expected 24 hours for {day}, found {len(views)}")
+    low, high = min(views), max(views)
+    return [min_rps + (v - low) / (high - low) * (max_rps - min_rps) for v in views]
+
+
+def trace_rps(elapsed: float, trace: list[float], seconds_per_hour: float) -> float:    # NEW
+    """Rate at this moment: interpolate between the current hour and the next."""
+    position = elapsed / seconds_per_hour           # e.g. 2.5 = halfway through hour 2
+    hour = min(int(position), len(trace) - 1)
+    next_hour = min(hour + 1, len(trace) - 1)
+    fraction = position - hour                      # how far into this hour we are, 0 → 1
+    return trace[hour] + (trace[next_hour] - trace[hour]) * fraction
+
 
 async def send(client: httpx.AsyncClient, url: str, stats: dict) -> None:
     """Send one request and record whether it succeeded."""
@@ -28,7 +51,8 @@ async def send(client: httpx.AsyncClient, url: str, stats: dict) -> None:
 
 async def run(url: str, base: float, amplitude: float, period: float,
               spike_every: float, spike_length: float, spike_height: float,
-              duration: float) -> None:
+              duration: float,
+              trace: list[float] | None = None, seconds_per_hour: float = 30) -> None:   # NEW: last two
     # No keep-alive: every request opens a new connection, so the Service spreads them across pods.
     limits = httpx.Limits(max_keepalive_connections=0, max_connections=None)
     stats = {"sent": 0, "ok": 0, "failed": 0}
@@ -42,8 +66,11 @@ async def run(url: str, base: float, amplitude: float, period: float,
 
         while time.monotonic() - start < duration:
             elapsed = time.monotonic() - start
-            rate = (target_rps(elapsed, base, amplitude, period)
-                    + spike_rps(elapsed, spike_every, spike_length, spike_height))
+            if trace:                                                            # NEW
+                rate = trace_rps(elapsed, trace, seconds_per_hour)
+            else:
+                rate = (target_rps(elapsed, base, amplitude, period)
+                        + spike_rps(elapsed, spike_every, spike_length, spike_height))
 
             # Fire the request without waiting for it: that's what makes it open-loop.
             task = asyncio.create_task(send(client, url, stats))
@@ -61,6 +88,8 @@ async def run(url: str, base: float, amplitude: float, period: float,
             # Schedule the next request 1/rate seconds after the previous one.
             next_send += 1 / rate
             await asyncio.sleep(max(0, next_send - time.monotonic()))
+
+        await asyncio.gather(*in_flight)   # let the last requests finish
     print(f"done: {stats}")
     print(time.strftime("ended at %Y-%m-%d %H:%M:%S"))
 
@@ -76,7 +105,20 @@ if __name__ == "__main__":
     parser.add_argument("--spike-height", type=float, default=0, help="extra requests per second during a spike")
     parser.add_argument("--duration", type=float, default=60, help="seconds to run")
     parser.add_argument("--warmup", type=float, default=0, help="seconds of light, unmeasured traffic before the run")
+    # NEW: trace replay
+    parser.add_argument("--trace", help="CSV with time_utc,views to replay instead of the wave")
+    parser.add_argument("--trace-day", help='day to replay, e.g. "2026-11-23"')
+    parser.add_argument("--seconds-per-hour", type=float, default=30, help="replay speed: seconds per real hour")
+    parser.add_argument("--min-rps", type=float, default=0.5, help="rate for the day's quietest hour")
+    parser.add_argument("--max-rps", type=float, default=2.5, help="rate for the day's busiest hour")
     args = parser.parse_args()
+
+    trace = None                                                                 # NEW
+    duration = args.duration
+    if args.trace:
+        trace = load_trace(args.trace, args.trace_day, args.min_rps, args.max_rps)
+        duration = len(trace) * args.seconds_per_hour                            # the whole day
+        print("trace rates (req/s per hour):", " ".join(f"{r:.2f}" for r in trace))
 
     if args.warmup > 0:
         print(f"warm-up: {args.warmup:.0f}s at {args.base} req/s (not part of the run)")
@@ -85,4 +127,5 @@ if __name__ == "__main__":
                         args.spike_every, args.spike_length, 0, args.warmup))
 
     asyncio.run(run(args.url, args.base, args.amplitude, args.period,
-                    args.spike_every, args.spike_length, args.spike_height, args.duration))
+                    args.spike_every, args.spike_length, args.spike_height, duration,
+                    trace, args.seconds_per_hour))                               # NEW: trace args

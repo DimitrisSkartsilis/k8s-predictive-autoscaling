@@ -55,3 +55,13 @@
 - Result: 870 sent, 870 ok, 0 failed
 - Data: data/run6.csv (exported 20:59–21:11, warm-up excluded)
 - Environment: no restarts during the run (all restart counts unchanged since 20:44)
+
+## Run 7: Wikipedia trace replay, reactive HPA
+
+- Date and time: 2026-11-30, 11:22:13–11:34:13 (60s warm-up before, not measured)
+- Command: `python loadgen.py --url "http://localhost:8080/work?iterations=50000" --base 0.5 --warmup 60 --trace ..\data\wikipedia_hourly.csv --trace-day 2026-11-23`
+- Traffic: English Wikipedia, Mon 23 Nov 2026 (UTC), 1 hour → 30 s, scaled to 0.5–2.5 req/s
+- Setup: HPA 1–3 pods, readiness probe, image 0.4
+- Result: 1174 sent, 1174 ok, 0 failed
+- Data: data/run7.csv (exported 11:23–11:37)
+- Note: stall around 11:24–11:25 (storage-provisioner restart, missing data); gradual morning rise handled well (p95 < 0.4s while scaling 1 → 3)
