@@ -65,3 +65,10 @@
 - Result: 1174 sent, 1174 ok, 0 failed
 - Data: data/run7.csv (exported 11:23–11:37)
 - Note: stall around 11:24–11:25 (storage-provisioner restart, missing data); gradual morning rise handled well (p95 < 0.4s while scaling 1 → 3)
+
+## Measurement: pod startup time (2026-11-30)
+
+- Method: raised HPA minReplicas to 3 three times; read creation and Ready timestamps (loadgen/measure_startup.py)
+- Result: new pods ready after 6–7 s (6 measurements)
+- Note: one pod lost readiness briefly between rounds (became ready again at 140 s): a short stall, probe removed it from the Service as intended
+- Implication: HPA reaction time is dominated by detection (metrics ~15 s + HPA loop 15 s), roughly 20–40 s total, not by pod startup
