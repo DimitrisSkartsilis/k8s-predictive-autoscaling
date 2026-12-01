@@ -174,6 +174,19 @@ The VM is CPU-bound, constantly. This explains most of the run-to-run variance.
 | average of last 3 hours | 0.608 | 8.5% |
 | **gradient boosting** (lags 1, 2, 3, 24, 168 h + hour + weekday) | **0.157** | **2.0%** |
 
+
+**Robustness: four test weeks** (walk-forward: for each week, a new model is trained only on the data before it; `forecasting/evaluate_weeks.py`)
+
+| Test week | last hour | same hour yesterday | same hour last week | gradient boosting |
+|---|---|---|---|---|
+| 1–7 Nov | 5.2% | 4.6% | 5.5% | **3.0%** |
+| 8–14 Nov | 5.0% | 2.2% | 3.3% | **1.4%** |
+| 15–21 Nov | 4.9% | 4.0% | 4.7% | **2.0%** |
+| 22–28 Nov | 4.7% | 3.5% | 6.1% | **2.0%** |
+| **Average** | 4.9% | 3.6% | 4.9% | **2.1%** |
+
+The ML model wins in every week, reducing the error of the best simple method by 35–50% (about 40% on average).
+
 ![Test week forecasts](docs/forecast_test_week.png)
 
 - The ML model cuts the error of the best simple method by about 40%.
