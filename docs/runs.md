@@ -72,3 +72,5 @@
 - Result: new pods ready after 6–7 s (6 measurements)
 - Note: one pod lost readiness briefly between rounds (became ready again at 140 s): a short stall, probe removed it from the Service as intended
 - Implication: HPA reaction time is dominated by detection (metrics ~15 s + HPA loop 15 s), roughly 20–40 s total, not by pod startup
+
+- Decision: CPU request raised to 500m (= limit) so the HPA's 50% target means half of a pod's real capacity (~3 req/s); maxReplicas 4 (2 cores at full load, half of the machine)

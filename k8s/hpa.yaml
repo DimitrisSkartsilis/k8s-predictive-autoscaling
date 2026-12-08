@@ -8,7 +8,7 @@ spec:
     kind: Deployment
     name: flagship-api
   minReplicas: 1
-  maxReplicas: 3               # never more than 3 pods
+  maxReplicas: 4               # never more than 4 pods
   metrics:
     - type: Resource
       resource:
