@@ -74,3 +74,13 @@
 - Implication: HPA reaction time is dominated by detection (metrics ~15 s + HPA loop 15 s), roughly 20–40 s total, not by pod startup
 
 - Decision: CPU request raised to 500m (= limit) so the HPA's 50% target means half of a pod's real capacity (~3 req/s); maxReplicas 4 (2 cores at full load, half of the machine)
+
+## Homelab Run 1: Wikipedia trace, reactive HPA (new settings)
+
+- Date and time: 2026-12-08, 17:30:28–17:42:28 (180 s warm-up at 10.7 req/s before, not measured)
+- Command: `python loadgen.py --url "http://192.168.2.251:8080/work?iterations=50000" --base 10.7 --warmup 180 --trace ..\data\wikipedia_hourly.csv --trace-day 2026-11-23 --min-rps 2 --max-rps 14`
+- Traffic: English Wikipedia, Mon 23 Nov 2026 (UTC), 1 hour → 30 s, scaled to 2–14 req/s
+- Setup: homelab (k3s, Ethernet, swap off, performance governor); CPU request = limit = 500m; HPA 1–4 pods, 50% target; Grafana closed during the run
+- Result: 6321 sent, 6321 ok, 0 failed
+- Data: data/hl-run1.csv (exported 17:31–17:45)
+- Observations: p95 0.06–0.12 s, no slow seconds. HPA never used the 4th pod: after each scale-up, pods ran at ~90–105% of their request for minutes (target 50%), because the HPA counts recently started pods as 0% CPU when scaling up (CPU initialization period). p95 rose slightly (~0.11–0.12 s) in those stretches. Pods: 2 → 1 (night) → 2 (17:37) → 3 (17:40) → 1.
