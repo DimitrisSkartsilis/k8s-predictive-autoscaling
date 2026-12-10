@@ -94,3 +94,13 @@
 - Result: 6321 sent, 6321 ok, 0 failed
 - Summary: avg p95 0.09 s, max p95 0.16 s, 0 slow seconds, 30.2 pod-minutes, max 3 pods
 - Observations: matches Run 1 closely (avg p95 0.09 vs 0.08 s). Reactive lag visible at 18:30:15–18:31:00: 1 pod facing 5.4 → 8.5 req/s (above its ~6 req/s capacity) for ~45 s; p95 peaked at 0.156 s until pods 2 and 3 arrived (18:31:15, 18:31:45). HPA
+
+## Homelab Run 3: Wikipedia trace, reactive HPA (repeat)
+
+- Date and time: 2026-12-10, 17:47:06–17:59:06 (180 s warm-up at 10.7 req/s before, not measured; one aborted attempt before it)
+- Command: same as Homelab Run 1
+- Setup: same as Homelab Run 1 (k3s, Ethernet, swap off, performance governor; CPU request = limit = 500m; HPA 1–4 pods, 50% target; Grafana closed)
+- Result: 6321 sent, 6321 ok, 0 failed
+- Summary (threshold 0.5 s): avg p95 0.17 s, max p95 0.98 s, 75 slow seconds, 30.0 pod-minutes, max 3 pods
+- Observations: steady parts identical to Runs 1–2. Morning rise much worse: 1 pod facing 6.7 → 8.9 req/s (above its ~6 req/s capacity) for ~45 s, then 2 pods at their limit; p95 0.74–0.98 s from 17:54:15 to 17:55:00, recovered at 17:55:30 after the 3rd pod arrived. Same traffic gave 0.12 / 0.16 / 0.98 s worst p95 across the three runs: the variance is in the HPA's reaction timing during rises.
+- Data: data/hl-run3.csv (exported 17:48–18:02)
