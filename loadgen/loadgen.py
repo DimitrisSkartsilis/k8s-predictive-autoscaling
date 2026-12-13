@@ -21,13 +21,15 @@ def spike_rps(elapsed: float, every: float, length: float, height: float) -> flo
     return height if in_spike else 0
 
 
-def load_trace(path: str, day: str, min_rps: float, max_rps: float) -> list[float]:   # NEW
+def load_trace(path: str, day: str, min_rps: float, max_rps: float,
+               view_low: float | None = None, view_high: float | None = None) -> list[float]:
     """Read one day's 24 hourly views and scale them to [min_rps, max_rps]."""
     with open(path, newline="") as f:
         views = [float(row["views"]) for row in csv.DictReader(f) if row["time_utc"].startswith(day)]
     if len(views) != 24:
         raise SystemExit(f"expected 24 hours for {day}, found {len(views)}")
-    low, high = min(views), max(views)
+    low = view_low if view_low is not None else min(views)      # fixed reference, or the day's own
+    high = view_high if view_high is not None else max(views)
     return [min_rps + (v - low) / (high - low) * (max_rps - min_rps) for v in views]
 
 
@@ -111,12 +113,15 @@ if __name__ == "__main__":
     parser.add_argument("--seconds-per-hour", type=float, default=30, help="replay speed: seconds per real hour")
     parser.add_argument("--min-rps", type=float, default=0.5, help="rate for the day's quietest hour")
     parser.add_argument("--max-rps", type=float, default=2.5, help="rate for the day's busiest hour")
+    parser.add_argument("--view-low", type=float, help="views/hour mapped to --min-rps (default: the day's own min)")
+    parser.add_argument("--view-high", type=float, help="views/hour mapped to --max-rps (default: the day's own max)")
     args = parser.parse_args()
 
     trace = None                                                                 # NEW
     duration = args.duration
     if args.trace:
-        trace = load_trace(args.trace, args.trace_day, args.min_rps, args.max_rps)
+        trace = load_trace(args.trace, args.trace_day, args.min_rps, args.max_rps,
+                           args.view_low, args.view_high)
         duration = len(trace) * args.seconds_per_hour                            # the whole day
         print("trace rates (req/s per hour):", " ".join(f"{r:.2f}" for r in trace))
 
