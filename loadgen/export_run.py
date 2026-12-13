@@ -11,7 +11,7 @@ QUERIES = {
     "rps": 'sum(rate(http_requests_received_total{exported_endpoint="/work"}[1m]))',
     "p95_seconds": 'histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{exported_endpoint="/work"}[1m])))',
     "pods": 'kube_deployment_status_replicas{namespace="default", deployment="flagship-api"}',
-    "cpu_cores": 'sum(rate(container_cpu_usage_seconds_total{namespace="default", pod=~"flagship-api-.*"}[1m]))',
+        "cpu_cores": 'sum(rate(container_cpu_usage_seconds_total{namespace="default", pod=~"flagship-api-.*", container="api"}[1m]))',
 }
 
 
