@@ -187,3 +187,39 @@
 ## Data files with a doubled CPU column
 
 hl-run1.csv, hl-run2.csv, hl-run3.csv, hl-run4.csv, calibration.csv, calibration2.csv (and any earlier laptop runs). All other columns (rps, p95, pods) are correct.
+
+## Pod-count tests: 2 vs 3 pods at 6 req/s (2026-12-13)
+
+- Method: HPA deleted, Deployment fixed at 2 or 3 pods, constant 6 req/s for 180 s (`--base 6 --duration 180`)
+- Data: data/test-2pods.csv (19:12–19:16), data/test-3pods.csv (19:20–19:24)
+- Result: steady p95 0.24–0.25 s with both 2 and 3 pods. More pods do not slow the machine down at this load.
+- Note: a first "3-pod" attempt at 19:06 actually ran on 2 pods (scale command not applied); it was overwritten by the 19:20 export.
+- Finding: a newly started pod is slow for its first ~30–60 s (.NET warm-up): p95 0.29–0.46 s right after a pod is added. A pod added before the load avoids this; a pod added during a rise (HPA) does not.
+
+## Decision: final experiment settings (from Homelab Run 8)
+
+- `iterations=100000`; CPU request = limit = 500m; HPA 1–4 pods, 50% target
+- Ruler: 5,230,927 views → 1 req/s, 10,243,932 → 8 req/s; 23 Nov replays as 1.50 → 6.26 req/s
+- Start: `kubectl scale deployment flagship-api --replicas=3` and wait for ready (`kubectl rollout status deployment/flagship-api`)
+- Warm-up: 180 s at 4.95 req/s (first hour of 23 Nov)
+- Command: `python loadgen.py --url "http://192.168.2.251:8080/work?iterations=100000" --base 4.95 --warmup 180 --trace ..\data\wikipedia_hourly.csv --trace-day 2026-11-23 --min-rps 1 --max-rps 8 --view-low 5230927 --view-high 10243932`
+- Export: start rounded up to the next minute, +14 min; summaries with `--threshold 0.5`
+
+## HPA baseline: Homelab Runs 8–12 (2026-12-13)
+
+All with the final settings above; all 3020 sent, 3020 ok, 0 failed.
+
+| Run | Measured part | avg p95 | max p95 | slow secs | pod-min | max pods |
+|---|---|---|---|---|---|---|
+| hl-run8 | 18:21:54–18:33:54 | 0.24 s | 0.31 s | 0 | 24.8 | 2 |
+| hl-run9 | 18:45:39–18:57:40 | 0.30 s | 0.60 s | 75 | 28.8 | 3 |
+| hl-run10 | 19:28:59–19:40:59 | 0.24 s | 0.25 s | 0 | 24.8 | 2 |
+| hl-run11 | 20:17:02–20:29:03 | 0.24 s | 0.26 s | 0 | 25.8 | 3 |
+| hl-run12 | 20:37:47–20:49:47 | 0.25 s | 0.37 s | 0 | 26.8 | 3 |
+| **mean** | | 0.25 s | 0.36 s | 15 | 26.2 | |
+
+- Data: data/hl-run8.csv … data/hl-run12.csv (each exported from the rounded-up start, +14 min)
+- Steady parts identical in all runs (p95 ~0.24 s).
+- Morning rise: 1 pod reaches ~3.7–4 req/s before the HPA adds a 2nd; in runs 8, 9 and 12 this gave a short bump (max p95 0.31–0.54 s), partly from the new pod's cold start.
+- Peak (~6.2 req/s): the HPA held 2 pods (runs 8, 10: ~52% CPU, within its tolerance) or added a 3rd (runs 9, 11, 12). Run 9 had a slow minute at the peak (p95 0.43–0.60 s) with 3 warm pods; cause unexplained (likely background interference).
+- Conclusion: on this day the HPA usually copes, but its result depends on timing luck; late scale-ups show up as short latency bumps. The predictive scaler will be compared on max p95, frequency of bumps, slow seconds and pod-minutes.
