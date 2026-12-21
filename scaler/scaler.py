@@ -107,9 +107,17 @@ def main() -> None:
         next_tick = replay_start + math.ceil((next_tick - replay_start) / args.interval) * args.interval
         time.sleep(max(0, next_tick - time.time()))
     recent = deque()    # (time, desired) decisions from the last --down-window seconds
+    rps = 0.0           # last good Prometheus reading
+    # Start the scale-down window from the pods we already have (like the HPA),
+    # so the scaler doesn't drop pods before the traffic has even started.
+    recent.append((time.time(), apps.read_namespaced_deployment_scale(
+        args.deployment, args.namespace).spec.replicas))
     while True:
         into_replay = time.time() - replay_start if forecaster else 0    # negative during the warm-up
-        rps = current_rps(args.prometheus)
+        try:
+            rps = current_rps(args.prometheus)
+        except httpx.HTTPError as error:              # e.g. port-forward dropped: keep going
+            print(f"prometheus unreachable ({error}); keeping last reading {rps:.2f}")
         label = "now"
         plan_rps = rps                                     # 'current' strategy, and after the replay
         if forecaster:
@@ -132,7 +140,7 @@ def main() -> None:
         if desired != current and not args.dry_run:
             apps.patch_namespaced_deployment_scale(
                 args.deployment, args.namespace, {"spec": {"replicas": desired}})
-            action = "  → scaled"
+            action = "  -> scaled"
         print(f"{time.strftime('%H:%M:%S')}  {label}  plan={plan_rps:5.2f}  measured={rps:5.2f}  "
               f"pods={current}  wanted={wanted}  desired={desired}{action}")
 
