@@ -1,0 +1,4 @@
+strategy,runs,"typical latency, avg p95 (s)",,,"worst latency, max p95 (s)",,,slow seconds (p95 > 0.5 s),,,"cost, pod-minutes",,
+,,mean of runs,best run,worst run,mean of runs,best run,worst run,mean of runs,best run,worst run,mean of runs,best run,worst run
+hpa,10,0.2512452619005333,0.24021719315591838,0.29796044365829694,0.3663107345696357,0.25279527925446266,0.7083187022222209,12.0,0,75.0,25.725,24.0,28.75
+ml,1,0.24285805274546032,0.24285805274546032,0.24285805274546032,0.3497398642450924,0.3497398642450924,0.3497398642450924,0.0,0,0.0,29.5,29.5,29.5
