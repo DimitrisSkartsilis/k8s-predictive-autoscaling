@@ -1,225 +1,47 @@
-# Experiment log
+# Experiment log (short)
 
-> **Correction (2026-12-13).** Until 13 Dec the CPU query counted every pod twice (the `api` container plus the whole pod, which contains it again). Every CPU figure before that date is about 2× too high, and so are the conclusions drawn from it: the "~6 req/s per pod" capacity, the "~3 req/s at the HPA target", and the claim that the HPA counts new pods as 0% CPU "for minutes". The entries below keep the original records and mark what was wrong. See "CPU double-count" and the calibrations from 13 Dec.
+The full run-by-run record, with every command and observation, is in [`runs-detailed.md`](runs-detailed.md). Current numbers for all strategies: `results/report.html` (regenerate with `analysis/compare_runs.py`).
 
-## Run 1: wave + spikes, reactive HPA
+## Valid result sets
 
-- Date and time: 2026-11-29, 12:43–12:53
-- Command: `python loadgen.py --url "http://localhost:8080/work?iterations=50000" --base 0.5 --amplitude 1.5 --period 300 --spike-every 240 --spike-length 30 --spike-height 2 --duration 600`
-- Setup: HPA 1–3 pods, target 50% CPU, scale-down window 60s; laptop 4 threads / 8 GB RAM
-- Result: 870 sent, 867 ok, 3 failed
-- Pods: 1 → 3 by 12:45, 2 in the trough (~12:48.5), 3 again at ~12:50, back to 1 by ~12:53.5
-- Spike 1 (~12:47, wave falling): pods already at max (3); p95 jumped to ~3.7s, the worst point of the run
-- Spike 2 (~12:51, wave peak): highest traffic (~2.75 req/s), pods at 3; p95 stayed ~0.5s
-- Open question: why spike 1 hurt more than spike 2; p95 reached 3.7s while CPU was only 0.2–0.4 cores (not CPU-bound). Check in repeat runs.
-- Screenshot: run1-spikes.png
-- Data: data/run1.csv (exported 12:43–12:55)
+All with the final settings below.
 
-## Run 2: repeat of Run 1
+| Folder | Strategy | Runs | Date |
+|---|---|---|---|
+| `data/hpa-baseline-2026-12-13/` | hpa | hl-run8–12 | 13 Dec |
+| `data/batch-2026-12-20/` | hpa | hpa-r1–5 | 20 Dec |
+| `data/batch-2026-12-21/` | ml, yesterday, current | `<strategy>`-r1–5 | 21 Dec (in progress) |
 
-- Date and time: 2026-11-29, 13:55:15–14:05:16
-- Command: same as Run 1
-- Setup: same as Run 1, started cold (1 pod)
-- Result: 870 sent, 866 ok, 4 failed
-- Data: data/run2.csv (exported 13:55–14:07)
+Not comparable (kept as history): `data/laptop/` (run1–7), `data/homelab-history/` (hl-run1–7). Calibrations and pod-count tests: `data/calibration/`.
 
-## Run 3: repeat, controlled conditions
+## Final settings (from 13 Dec)
 
-- Date and time: 2026-11-29, 14:42:08–14:52:09
-- Command: same as Run 1
-- Setup: same as Run 1, started cold (1 pod); charger plugged in, no other heavy processes
-- Result: 870 sent, 866 ok, 4 failed
-- Data: data/run3.csv (exported 14:42–14:54)
+- Work per request `iterations=100000` (0.083 CPU-s); CPU request = limit = 500m; HPA 1–4 pods, 50% target ≈ 3 req/s per pod; our scaler the same 3 req/s per pod, 60 s scale-down window.
+- Traffic: 23 Nov 2026, 1 hour → 30 s; ruler from the previous week (5,230,927 views → 1 req/s, 10,243,932 → 8 req/s), so 1.50 → 6.26 req/s.
+- Each run: start at 3 ready pods, 180 s warm-up at 4.95 req/s, 12 min replay, export 14 min from the replay start (rounded up to the minute); slow = p95 above 0.5 s.
+- Predictive strategies act 15 s before each replayed hour and forecast from completed hours only.
 
-## Run 4: repeat with warm-up
+## Timeline: what changed and why
 
-- Date and time: 2026-11-29, measured run ~16:23:05–16:33:05 (60s warm-up before, not measured)
-- Command: same as Run 1, plus `--warmup 60`
-- Setup: same as Run 3 (charger plugged in, started cold at 1 pod)
-- Result: 870 sent, 863 ok, 7 failed
-- Data: data/run4.csv (exported 16:23–16:35)
+| Date | What | Why / finding |
+|---|---|---|
+| 29–30 Nov | Laptop runs (Docker Desktop) | Huge variance (0–135 slow s): the VM stalled under CPU pressure. Moved to a dedicated server. |
+| 30 Nov | Pod startup measured | Pods ready in 6–7 s; the HPA's 20–40 s reaction is mostly detection. |
+| 8–10 Dec | Homelab (k3s), HPA runs hl-run1–3 | Machine stable; variance only in rises (HPA timing). |
+| 13 Dec | Fixed ruler from the previous week | Scaling a day by its own min/max reveals its peak in advance. |
+| 13 Dec | **CPU query counted each pod twice** | Found by comparing with `kubectl get hpa`. Fixed (`container="api"`); work doubled so scaling is exercised. |
+| 13 Dec | Calibrations: 1 pod, then 2 | One pod safe to ~4 req/s; pods share 2 real cores, so the machine has a total ceiling. |
+| 13 Dec | Ruler 2–14 → 1–10 → 1–8; start at 3 pods | Peak must fit under the ceiling, else every strategy is slow alike; a 1-pod start overloaded the warm-up. |
+| 13 Dec | 2 vs 3 pods tested | More pods don't slow the machine; **new pods are slow for ~1 min** (cold start). |
+| 13 Dec | HPA baseline hl-run8–12 | Usually copes; late scale-ups give short latency bumps. |
+| 14 Dec | Model on completed hours only (lags 2, 3, 4, 24, 168) | The hour in progress isn't known 30 real minutes ahead. 23 Nov error 2.7% vs 4.2% for "same hour yesterday". |
+| 14 Dec | Shared `--start-at` clock | Scaler and generator agree on which replayed hour is next. |
+| 20 Dec | Limits re-checked | Same per pod; machine comfortable to ~7 req/s. |
+| 20 Dec | First batch: hpa-r1–5 valid | Scaler runs crashed (Windows text encoding, `→`); deleted, fixed. HPA baseline now 10 runs. |
+| 21 Dec | Batch of ml, yesterday, current | In progress. |
 
-## Run 5: repeat with warm-up and readiness probe
+## Lessons
 
-- Date and time: 2026-11-29, 20:35:17–20:45:18 (60s warm-up before, not measured)
-- Command: same as Run 4
-- Setup: same as Run 4, plus readiness probe on /health (image 0.4)
-- Result: 870 sent, 866 ok, 4 failed
-- Data: data/run5.csv (exported 20:35–20:47)
-- Status: excluded from comparisons (monitoring gap: VM stall at ~20:44, Prometheus restarted by its liveness probe, ~2 min of missing data)
-
-## Run 6: repeat with warm-up and readiness probe (replaces Run 5)
-
-- Date and time: 2026-11-29, 20:58:21–21:08:21 (60s warm-up before, not measured)
-- Command: same as Run 4
-- Setup: same as Run 5 (readiness probe, image 0.4)
-- Result: 870 sent, 870 ok, 0 failed
-- Data: data/run6.csv (exported 20:59–21:11, warm-up excluded)
-- Environment: no restarts during the run (all restart counts unchanged since 20:44)
-
-## Run 7: Wikipedia trace replay, reactive HPA
-
-- Date and time: 2026-11-30, 11:22:13–11:34:13 (60s warm-up before, not measured)
-- Command: `python loadgen.py --url "http://localhost:8080/work?iterations=50000" --base 0.5 --warmup 60 --trace ..\data\wikipedia_hourly.csv --trace-day 2026-11-23`
-- Traffic: English Wikipedia, Mon 23 Nov 2026 (UTC), 1 hour → 30 s, scaled to 0.5–2.5 req/s
-- Setup: HPA 1–3 pods, readiness probe, image 0.4
-- Result: 1174 sent, 1174 ok, 0 failed
-- Data: data/run7.csv (exported 11:23–11:37)
-- Note: stall around 11:24–11:25 (storage-provisioner restart, missing data); gradual morning rise handled well (p95 < 0.4s while scaling 1 → 3)
-
-## Measurement: pod startup time (2026-11-30)
-
-- Method: raised HPA minReplicas to 3 three times; read creation and Ready timestamps (loadgen/measure_startup.py)
-- Result: new pods ready after 6–7 s (6 measurements)
-- Note: one pod lost readiness briefly between rounds (became ready again at 140 s): a short stall, probe removed it from the Service as intended
-- Implication: HPA reaction time is dominated by detection (metrics ~15 s + HPA loop 15 s), roughly 20–40 s total, not by pod startup
-
-- Decision: CPU request raised to 500m (= limit) so the HPA's 50% target means half of a pod's real capacity; maxReplicas 4 (2 cores at full load, half of the machine)
-- *Correction:* the "~3 req/s at 50%" figure used at the time came from the doubled CPU. With `iterations=50000` the true figure was ~6 req/s; with `iterations=100000` (from 13 Dec) it is ~3 req/s.
-
-## Homelab Run 1: Wikipedia trace, reactive HPA (new settings)
-
-- Date and time: 2026-12-08, 17:30:28–17:42:28 (180 s warm-up at 10.7 req/s before, not measured)
-- Command: `python loadgen.py --url "http://192.168.2.251:8080/work?iterations=50000" --base 10.7 --warmup 180 --trace ..\data\wikipedia_hourly.csv --trace-day 2026-11-23 --min-rps 2 --max-rps 14`
-- Traffic: English Wikipedia, Mon 23 Nov 2026 (UTC), 1 hour → 30 s, scaled to 2–14 req/s (per-day scaling)
-- Setup: homelab (k3s, Ethernet, swap off, performance governor); CPU request = limit = 500m; HPA 1–4 pods, 50% target; Grafana closed during the run
-- Result: 6321 sent, 6321 ok, 0 failed
-- Data: data/hl-run1.csv (exported 17:31–17:45; CPU column doubled)
-- Summary: avg p95 0.08 s, max p95 0.12 s, 0 slow seconds, 27.5 pod-minutes, max 3 pods
-- Observations: p95 0.06–0.12 s, no slow seconds. Pods: 2 → 1 (night) → 2 (17:37) → 3 (17:40) → 1.
-- *Correction:* the original note said pods ran at ~90–105% of their request for minutes because the HPA counts new pods as 0% CPU. That came from the doubled CPU: pods were really at ~45–52%, close to the 50% target, so the HPA behaved normally.
-
-## Homelab Run 2: Wikipedia trace, reactive HPA (repeat of Run 1)
-
-- Date and time: 2026-12-08, 18:23:56–18:35:56 (180 s warm-up at 10.7 req/s before, not measured)
-- Command: same as Homelab Run 1
-- Setup: same as Homelab Run 1
-- Result: 6321 sent, 6321 ok, 0 failed
-- Data: data/hl-run2.csv (CPU column doubled)
-- Summary: avg p95 0.09 s, max p95 0.16 s, 0 slow seconds, 30.2 pod-minutes, max 3 pods
-- Observations: matches Run 1 closely (avg p95 0.09 vs 0.08 s). Reactive lag visible at 18:30:15–18:31:00: 1 pod facing 5.4 → 8.5 req/s for ~45 s; p95 peaked at 0.156 s until pods 2 and 3 arrived (18:31:15, 18:31:45).
-- *Correction:* the original note called 8.5 req/s "above its ~6 req/s capacity"; the true capacity at `iterations=50000` was ~12 req/s, so the pod was busy but not overloaded.
-
-## Homelab Run 3: Wikipedia trace, reactive HPA (repeat)
-
-- Date and time: 2026-12-10, 17:47:06–17:59:06 (180 s warm-up at 10.7 req/s before, not measured; one aborted attempt before it)
-- Command: same as Homelab Run 1
-- Setup: same as Homelab Run 1
-- Result: 6321 sent, 6321 ok, 0 failed
-- Data: data/hl-run3.csv (exported 17:48–18:02; CPU column doubled)
-- Summary (threshold 0.5 s): avg p95 0.17 s, max p95 0.98 s, 75 slow seconds, 30.0 pod-minutes, max 3 pods
-- Observations: steady parts identical to Runs 1–2. Morning rise much worse: 1 pod facing 6.7 → 8.9 req/s for ~45 s, then 2 pods; p95 0.74–0.98 s from 17:54:15 to 17:55:00, recovered at 17:55:30 after the 3rd pod arrived. Same traffic gave 0.12 / 0.16 / 0.98 s worst p95 across the three runs: the variance is in the HPA's reaction timing during rises.
-- *Correction:* "above its ~6 req/s capacity" in the original note was wrong for the same reason as Run 2.
-
-## Traffic conversion (from 2026-12-13)
-
-- Wikipedia views → req/s uses a fixed reference from the week before the replayed day (16–22 Nov 2026): low = 5,230,927 views/hour, high = 10,243,932 views/hour.
-- Reason: scaling a day by its own min/max reveals its peak in advance. Runs hl-run1–3 used per-day scaling and are not comparable with later runs.
-- The req/s range mapped to low/high changed twice on 13 Dec (2–14 → 1–10 → 1–8), see below.
-
-## Homelab Run 4: HPA, fixed ruler 2–14 (superseded)
-
-- Date and time: 2026-12-13, 15:03:53–15:15:53 (180 s warm-up at 8.78 req/s, started from 1 pod)
-- Traffic: 23 Nov, ruler low → 2, high → 14 req/s (2.87 → 11.02 req/s); `iterations=50000`
-- Result: 5382 sent, 5382 ok, 0 failed
-- Data: data/hl-run4.csv (exported 15:04–15:18; CPU column doubled)
-- Summary: avg p95 0.09 s, max p95 0.39 s (start), 0 slow seconds, 24.8 pod-minutes, max 2 pods
-- Observation: HPA stayed at 2 pods at 11 req/s. The CSV suggested ~90% CPU per pod; the HPA really saw ~45–49% (see Run 5). The original explanation ("new pod counted as 0% CPU") was wrong.
-
-## Homelab Run 5: HPA, repeat of Run 4 (superseded)
-
-- Date and time: 2026-12-13, 16:07:57–16:19:57 (180 s warm-up at 8.78 req/s, started from 1 pod)
-- Command: same as Homelab Run 4, with `kubectl get hpa flagship-api -w` logged alongside
-- Result: 5382 sent, 5382 ok, 0 failed
-- Data: data/hl-run5.csv (exported 16:08–16:22; re-exported with the fixed CPU query)
-- Summary: avg p95 0.08 s, max p95 0.14 s, 0 slow seconds, 25.2 pod-minutes, max 3 pods (3 only in the first rows, left over from the warm-up)
-- Observation: at the 11 req/s peak the HPA reported 45–49% CPU on 2 pods while the CSV said ~95%. This exposed the CPU double-count.
-
-## Finding: CPU double-count (2026-12-13)
-
-- `container_cpu_usage_seconds_total` returns 3 series per pod: the `api` container, the whole pod (no `container` label; includes the app again) and the pause container. `sum(...)` added the first two, so CPU was ~2× too high.
-- Fix: `container="api"` added to the CPU query in `export_run.py` and the Grafana CPU panel.
-- Signs that were missed: one pod showed 0.55 cores under a 0.5 limit; the HPA's own % was never compared with the CSV.
-- Consequence: the true cost at `iterations=50000` was ~0.043 CPU-s per request, so the HPA needed only 2 pods for the whole day. Work per request doubled to `iterations=100000` so scaling is exercised again.
-- Lesson: cross-check a metric against a second source before building on it.
-
-## Calibration 3: one pod, iterations=100000 (2026-12-13)
-
-- Date and time: 16:34:24–16:49:30; HPA deleted, `kubectl scale deployment flagship-api --replicas=1`
-- Command: rates 1–7 req/s, 120 s each, `/work?iterations=100000`
-- Data: data/calibration3.csv (exported 16:35–16:50; fixed CPU query)
-- Result: 0.083 CPU-s per request at every rate; p95 ~0.23 s up to 4 req/s; at 5 req/s flat at first, then breaks (0.49 → 8 s); 6–7 req/s collapse (p95 15–30 s)
-- Conclusion: one pod alone is safe up to ~4 req/s; HPA 50% target = 0.25 cores ≈ 3 req/s per pod. The pod recovered without restarts.
-
-## Homelab Run 6: HPA, iterations=100000, ruler 2–14 (superseded)
-
-- Date and time: 2026-12-13, 16:55:37–17:07:37 (180 s warm-up at 8.78 req/s, started from 1 pod)
-- Command: `python loadgen.py --url "http://192.168.2.251:8080/work?iterations=100000" --base 8.78 --warmup 180 --trace ..\data\wikipedia_hourly.csv --trace-day 2026-11-23 --min-rps 2 --max-rps 14 --view-low 5230927 --view-high 10243932`
-- Result: 5382 sent, 5381 ok, 1 failed
-- Data: data/hl-run6.csv (exported 16:56–17:10)
-- Summary: avg p95 2.32 s, max p95 31.6 s, 405 slow seconds, 45.2 pod-minutes, max 4 pods
-- Observations: (1) the warm-up overloaded the single starting pod; the backlog leaked into the first ~90 s of the measured part. (2) At the 11 req/s peak, 4 pods with evenly spread traffic (checked per pod in Prometheus, ~2.7 req/s each) still had p95 0.7–1.8 s; CPU per request rose to ~0.10–0.11 s. Pods slow each other down.
-
-## Calibration 4: two pods, iterations=100000 (2026-12-13)
-
-- Date and time: 17:14:30–17:22:40; HPA deleted, `--replicas=2`
-- Command: rates 2, 4, 6, 8 req/s total, 120 s each
-- Data: data/calibration4.csv (exported 17:15–17:23)
-- Result: 1 and 2 req/s per pod: p95 0.24 s; 3 per pod: 0.33–0.38 s; 4 per pod: breaks (2 → 15 s)
-- Conclusion: pods share 2 physical cores (4 threads) with k3s and Prometheus, so the whole machine is safe up to ~8 req/s in total, whatever the pod count. Calibrating with one pod alone overestimated per-pod capacity.
-
-## Homelab Run 7: HPA, ruler 1–10, start at 3 pods (superseded)
-
-- Date and time: 2026-12-13, 17:35:22–17:47:22 (`kubectl scale ... --replicas=3` before the run; 180 s warm-up at 6.08 req/s)
-- Command: as Run 6, but `--base 6.08 --min-rps 1 --max-rps 10`
-- Traffic: 23 Nov as 1.65 → 7.77 req/s
-- Result: 3677 sent, 3677 ok, 0 failed
-- Data: data/hl-run7.csv (exported 17:36–17:50)
-- Summary: avg p95 0.37 s, max p95 0.91 s, 90 slow seconds, 32.2 pod-minutes, max 3 pods
-- Observations: starting at 3 pods fixed the warm-up spill (p95 0.25–0.43 s from the first row). Slow seconds: 1 row in the morning rise (late scale-up, the effect being studied) and 5 rows at the 7.4–7.7 req/s peak with 3 pods (the machine near its ceiling; HPA saw ~49% and correctly kept 3). The peak slowness would hit any scaler equally, so it hides the timing difference.
-
-## Decision: ruler 1–8 (2026-12-13)
-
-- Range lowered to 1–8 req/s so the 23 Nov peak (~6.3 req/s) stays comfortably below the machine's ceiling; rises still overload a single pod (~4 req/s), so late scaling is still punished.
-- Warm-up rate: first hour of 23 Nov under the new ruler (≈4.96 req/s, to confirm with a dry run).
-- HPA baseline restarts from Homelab Run 8 (3 runs), then the scaler with the same settings.
-
-## Data files with a doubled CPU column
-
-hl-run1.csv, hl-run2.csv, hl-run3.csv, hl-run4.csv, calibration.csv, calibration2.csv (and any earlier laptop runs). All other columns (rps, p95, pods) are correct.
-
-## Pod-count tests: 2 vs 3 pods at 6 req/s (2026-12-13)
-
-- Method: HPA deleted, Deployment fixed at 2 or 3 pods, constant 6 req/s for 180 s (`--base 6 --duration 180`)
-- Data: data/test-2pods.csv (19:12–19:16), data/test-3pods.csv (19:20–19:24)
-- Result: steady p95 0.24–0.25 s with both 2 and 3 pods. More pods do not slow the machine down at this load.
-- Note: a first "3-pod" attempt at 19:06 actually ran on 2 pods (scale command not applied); it was overwritten by the 19:20 export.
-- Finding: a newly started pod is slow for its first ~30–60 s (.NET warm-up): p95 0.29–0.46 s right after a pod is added. A pod added before the load avoids this; a pod added during a rise (HPA) does not.
-
-## Decision: final experiment settings (from Homelab Run 8)
-
-- `iterations=100000`; CPU request = limit = 500m; HPA 1–4 pods, 50% target
-- Ruler: 5,230,927 views → 1 req/s, 10,243,932 → 8 req/s; 23 Nov replays as 1.50 → 6.26 req/s
-- Start: `kubectl scale deployment flagship-api --replicas=3` and wait for ready (`kubectl rollout status deployment/flagship-api`)
-- Warm-up: 180 s at 4.95 req/s (first hour of 23 Nov)
-- Command: `python loadgen.py --url "http://192.168.2.251:8080/work?iterations=100000" --base 4.95 --warmup 180 --trace ..\data\wikipedia_hourly.csv --trace-day 2026-11-23 --min-rps 1 --max-rps 8 --view-low 5230927 --view-high 10243932`
-- Export: start rounded up to the next minute, +14 min; summaries with `--threshold 0.5`
-
-## HPA baseline: Homelab Runs 8–12 (2026-12-13)
-
-All with the final settings above; all 3020 sent, 3020 ok, 0 failed.
-
-| Run | Measured part | avg p95 | max p95 | slow secs | pod-min | max pods |
-|---|---|---|---|---|---|---|
-| hl-run8 | 18:21:54–18:33:54 | 0.24 s | 0.31 s | 0 | 24.8 | 2 |
-| hl-run9 | 18:45:39–18:57:40 | 0.30 s | 0.60 s | 75 | 28.8 | 3 |
-| hl-run10 | 19:28:59–19:40:59 | 0.24 s | 0.25 s | 0 | 24.8 | 2 |
-| hl-run11 | 20:17:02–20:29:03 | 0.24 s | 0.26 s | 0 | 25.8 | 3 |
-| hl-run12 | 20:37:47–20:49:47 | 0.25 s | 0.37 s | 0 | 26.8 | 3 |
-| **mean** | | 0.25 s | 0.36 s | 15 | 26.2 | |
-
-- Data: data/hl-run8.csv … data/hl-run12.csv (each exported from the rounded-up start, +14 min)
-- Steady parts identical in all runs (p95 ~0.24 s).
-- Morning rise: 1 pod reaches ~3.7–4 req/s before the HPA adds a 2nd; in runs 8, 9 and 12 this gave a short bump (max p95 0.31–0.54 s), partly from the new pod's cold start.
-- Peak (~6.2 req/s): the HPA held 2 pods (runs 8, 10: ~52% CPU, within its tolerance) or added a 3rd (runs 9, 11, 12). Run 9 had a slow minute at the peak (p95 0.43–0.60 s) with 3 warm pods; cause unexplained (likely background interference).
-- Conclusion: on this day the HPA usually copes, but its result depends on timing luck; late scale-ups show up as short latency bumps. The predictive scaler will be compared on max p95, frequency of bumps, slow seconds and pod-minutes.
+- Cross-check every metric against a second source before building on it.
+- Calibrate with several pods, not one: they share the machine.
+- Test unattended scripts exactly as they'll run (output redirected to files), not only interactively.
