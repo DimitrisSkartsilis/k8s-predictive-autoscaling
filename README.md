@@ -174,9 +174,18 @@ python summarize_runs.py ..\data\my-run.csv --threshold 0.5
 ---
 
 ## 7. Results so far
-
-Current numbers: `results/report.html` (regenerate with `compare_runs.py`).
-
-- **HPA baseline (10 runs, two days):** usually copes, but its outcome depends on timing. Pods added *during* a rise arrive cold (a new .NET pod is slow for its first ~minute), which shows as short latency bumps.
-- **Forecast accuracy on 23 Nov:** ML model 2.7% error vs 4.2% for "same hour yesterday", using completed hours only (the hour in progress is not known when the scaler decides).
-- **Scaler runs:** in progress.
+ 
+From `results/report.html` (21 Dec; mean of runs, best–worst run in brackets; lower is better):
+ 
+| Strategy | Runs | typical latency (avg p95) | worst latency (max p95) | slow seconds | pod-minutes |
+|---|---|---|---|---|---|
+| hpa | 10 | 0.25 s (0.24–0.30) | 0.37 s (0.25–0.71) | 12 (0–75) | 25.7 (24.0–28.8) |
+| current | 5 | 0.25 s (0.24–0.26) | 0.34 s (0.25–0.45) | 0 | 26.4 (26.0–27.0) |
+| yesterday | 5 | 0.26 s (0.24–0.33) | 0.48 s (0.25–1.30) | 12 (0–60) | 28.8 (28.5–29.0) |
+| ml | 5 | 0.24 s (0.24–0.24) | 0.27 s (0.25–0.35) | 0 | 29.4 (29.0–29.5) |
+ 
+- **ML** gave the best and most consistent latency, but used about **14% more pods** than the HPA: it adds pods early and keeps them through the evening peak.
+- **yesterday** matches ML except at Monday morning's rise: copying Sunday, it adds a pod late. ML knows the weekday.
+- **current** (reactive on req/s) is cheap and solid; the **HPA** usually copes, with short bumps when pods arrive late and cold.
+- 3 of 25 runs had one slow minute with enough pods already running (a few-second server hiccup, stretched to 60 s by the 1-minute p95 window), not caused by any strategy.
+- 5 runs per strategy show the patterns; the ranges still overlap, so these are tendencies, not proofs.

@@ -269,6 +269,42 @@ All with the final settings above; all 3020 sent, 3020 ok, 0 failed.
 
 ## Batch 2026-12-21: 5 rounds × (ml, yesterday, current)
 
-- Started 11:02, after a 5-minute end-to-end test of the real scaler (10 s per replayed hour, `--lead 5 --interval 5`): pods followed the forecast (2 → 1 at night → 2 → 3 before the peak), then scaled down after the replay.
-- Results in `data/batch-2026-12-21/`; summary to be added when the batch ends.
-- First result: ml-r1: avg p95 0.24 s, max p95 0.35 s, 0 slow seconds, 29.5 pod-minutes, max 3 pods.
+- 11:02–15:50, after a 5-minute end-to-end test of the real scaler (10 s per replayed hour, `--lead 5 --interval 5`): pods followed the forecast (2 → 1 at night → 2 → 3 before the peak), then scaled down after the replay.
+- All 15 runs completed, 3020 requests each. Data in `data/batch-2026-12-21/`.
+
+| Run | Export window | avg p95 | max p95 | slow secs | pod-min | max pods |
+|---|---|---|---|---|---|---|
+| ml-r1 | 11:07–11:21 | 0.24 s | 0.35 s | 0 | 29.5 | 3 |
+| yesterday-r1 | 11:26–11:40 | 0.24 s | 0.28 s | 0 | 29.0 | 3 |
+| current-r1 | 11:45–11:59 | 0.26 s | 0.44 s | 0 | 26.0 | 3 |
+| ml-r2 | 12:04–12:18 | 0.24 s | 0.27 s | 0 | 29.0 | 3 |
+| yesterday-r2 | 12:23–12:37 | 0.25 s | 0.33 s | 0 | 29.0 | 3 |
+| current-r2 | 12:42–12:56 | 0.24 s | 0.25 s | 0 | 27.0 | 3 |
+| ml-r3 | 13:01–13:15 | 0.24 s | 0.25 s | 0 | 29.5 | 3 |
+| yesterday-r3 | 13:20–13:34 | 0.24 s | 0.25 s | 0 | 28.5 | 3 |
+| current-r3 | 13:39–13:53 | 0.24 s | 0.25 s | 0 | 26.5 | 3 |
+| ml-r4 | 13:58–14:12 | 0.24 s | 0.25 s | 0 | 29.5 | 3 |
+| yesterday-r4 | 14:17–14:31 | 0.33 s | 1.30 s | 60 | 29.0 | 3 |
+| current-r4 | 14:36–14:50 | 0.25 s | 0.45 s | 0 | 26.5 | 3 |
+| ml-r5 | 14:55–15:09 | 0.24 s | 0.25 s | 0 | 29.5 | 3 |
+| yesterday-r5 | 15:14–15:28 | 0.24 s | 0.25 s | 0 | 28.5 | 3 |
+| current-r5 | 15:33–15:47 | 0.24 s | 0.30 s | 0 | 26.0 | 3 |
+
+**Per strategy** (with the 10 HPA runs; `compare_runs.py`):
+
+| Strategy | Runs | avg p95 | max p95 | slow secs | pod-min |
+|---|---|---|---|---|---|
+| hpa | 10 | 0.25 (0.24–0.30) | 0.37 (0.25–0.71) | 12 (0–75) | 25.7 (24.0–28.8) |
+| current | 5 | 0.25 (0.24–0.26) | 0.34 (0.25–0.45) | 0 (0–0) | 26.4 (26.0–27.0) |
+| yesterday | 5 | 0.26 (0.24–0.33) | 0.48 (0.25–1.30) | 12 (0–60) | 28.8 (28.5–29.0) |
+| ml | 5 | 0.24 (0.24–0.24) | 0.27 (0.25–0.35) | 0 (0–0) | 29.4 (29.0–29.5) |
+
+**Observations**
+
+- **ml**: most consistent latency (avg p95 0.24 in every run), 0 slow seconds; ~14% more pod-minutes than the HPA. It goes to 3 pods around replayed hour 16 and holds them through the evening peak, while the HPA averages 2.2–2.5 there.
+- **yesterday vs ml**: about the same pods, but at the morning rise (hour ~14.5) `yesterday` adds its 3rd pod later and shows a bump (in yesterday-r4: 2 pods at 4.1–4.6 req/s, p95 0.35 s at 14:23:15–30; 3rd pod at 14:24:15). 22 Nov was a Sunday with a quieter morning, so "same hour yesterday" underestimates Monday's rise; the model knows the weekday.
+- **current**: cheap (26.4) and 0 slow seconds; its bump is at the evening peak, where it adds the 3rd pod late.
+- **yesterday-r4 outlier**: p95 ~1.29 s for exactly 4 rows (14:26:15–14:27:00), then straight back to 0.24. The 3rd pod had been up for 2 minutes, traffic was normal (6.1–6.3 req/s) and CPU not saturated (0.52–0.58 cores). A few-second stall where some requests took >1 s stays in the 1-minute p95 window for exactly 60 s. Same pattern as hl-run9 and hpa-r5: random server hiccups, not strategy effects (3 of 25 runs). The slow-seconds metric stretches any short stall to ≥60 s.
+- 5 runs per strategy show the tendencies, but the latency ranges overlap: not proof.
+
+**Next options** (to discuss with the supervisor): a steeper scenario (faster replay, or a day with sharper rises); a hybrid strategy (forecast + reactive safety net); tuning ML's per-pod target to match the HPA's cost.

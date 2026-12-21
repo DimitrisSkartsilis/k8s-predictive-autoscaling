@@ -10,7 +10,7 @@ All with the final settings below.
 |---|---|---|---|
 | `data/hpa-baseline-2026-12-13/` | hpa | hl-run8–12 | 13 Dec |
 | `data/batch-2026-12-20/` | hpa | hpa-r1–5 | 20 Dec |
-| `data/batch-2026-12-21/` | ml, yesterday, current | `<strategy>`-r1–5 | 21 Dec (in progress) |
+| `data/batch-2026-12-21/` | ml, yesterday, current | `<strategy>`-r1–5 | 21 Dec |
 
 Not comparable (kept as history): `data/laptop/` (run1–7), `data/homelab-history/` (hl-run1–7). Calibrations and pod-count tests: `data/calibration/`.
 
@@ -38,10 +38,22 @@ Not comparable (kept as history): `data/laptop/` (run1–7), `data/homelab-histo
 | 14 Dec | Shared `--start-at` clock | Scaler and generator agree on which replayed hour is next. |
 | 20 Dec | Limits re-checked | Same per pod; machine comfortable to ~7 req/s. |
 | 20 Dec | First batch: hpa-r1–5 valid | Scaler runs crashed (Windows text encoding, `→`); deleted, fixed. HPA baseline now 10 runs. |
-| 21 Dec | Batch of ml, yesterday, current | In progress. |
+| 21 Dec | Batch of ml, yesterday, current (5 each) | ML best and most consistent latency, ~14% more pods than the HPA; `yesterday` late at Monday's morning rise. |
+
+## Results (21 Dec)
+
+| Strategy | Runs | worst latency (max p95) | slow seconds | pod-minutes |
+|---|---|---|---|---|
+| hpa | 10 | 0.37 s (0.25–0.71) | 12 (0–75) | 25.7 |
+| current | 5 | 0.34 s (0.25–0.45) | 0 | 26.4 |
+| yesterday | 5 | 0.48 s (0.25–1.30) | 12 (0–60) | 28.8 |
+| ml | 5 | 0.27 s (0.25–0.35) | 0 | 29.4 |
+
+Mean of runs (best–worst run). Full table and charts: `results/report.html`. The two 60–75 s outliers (hl-run9, yesterday-r4) and hpa-r5's 45 s are single slow minutes with enough pods running: short server hiccups stretched by the 1-minute p95 window.
 
 ## Lessons
 
 - Cross-check every metric against a second source before building on it.
 - Calibrate with several pods, not one: they share the machine.
 - Test unattended scripts exactly as they'll run (output redirected to files), not only interactively.
+- Report best and worst runs, not only means: one hiccup can dominate an average.
