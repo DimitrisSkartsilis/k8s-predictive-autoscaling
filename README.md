@@ -96,10 +96,30 @@ The server is a dedicated small PC (Pentium G4600, 2 cores / 4 threads, 7.6 GB),
 
 ## 5. One-time setup
 
-**Server** (Ubuntu): install k3s, then copy its kubeconfig to the laptop as context `homelab`.
+**You need:** a Linux server on your network (here Ubuntu Server 24.04 at `192.168.2.251`), and a Windows laptop with git, Python 3.12, [kubectl](https://kubernetes.io/docs/tasks/tools/) and [Helm](https://helm.sh/docs/intro/install/).
+
+> **Different server address?** Replace `192.168.2.251` in: the k3s install command and kubeconfig below, `loadgen/run_batch.ps1` and `loadgen/calibrate.ps1` (the `$url` line), and the commands in section 6.
+
+**Server:** install k3s.
 
 ```bash
 curl -sfL https://get.k3s.io | sh -s - --tls-san 192.168.2.251 --disable traefik
+sudo cat /etc/rancher/k3s/k3s.yaml        # copy this output for the next step
+```
+
+**Laptop:** give kubectl access to the server, as a context named `homelab` (the scaler only acts on that context).
+
+1. Paste the output into a new file `%USERPROFILE%\.kube\homelab.yaml`.
+2. In that file, replace `127.0.0.1` with the server's address, and every `default` with `homelab`.
+3. Merge it into your kubectl config and switch to it:
+
+```powershell
+$env:KUBECONFIG = "$HOME\.kube\config;$HOME\.kube\homelab.yaml"
+kubectl config view --flatten | Out-File -Encoding ascii "$HOME\.kube\merged"
+Move-Item -Force "$HOME\.kube\merged" "$HOME\.kube\config"
+Remove-Item Env:KUBECONFIG
+kubectl config use-context homelab
+kubectl get nodes                          # should list the server, Ready
 ```
 
 **Cluster contents** (from the laptop, repo root):
