@@ -1,14 +1,45 @@
-# Runs the experiment batch unattended: each strategy in turn, several rounds.
-# From loadgen/:   powershell -ExecutionPolicy Bypass -File .\run_batch.ps1
-# Runs whose CSV already exists are skipped, so you can stop it (Ctrl+C) and start it again later.
-# Results go to ..\data\batch-<date>\: <strategy>-r<round>.csv, logs, and batch-results.txt (one summary per run)
+# Runs the experiment batch unattended: each strategy in turn, several rounds, then builds the report.
+# From loadgen/:
+#   powershell -ExecutionPolicy Bypass -File .\run_batch.ps1
+#   powershell -ExecutionPolicy Bypass -File .\run_batch.ps1 -Rounds 3 -Strategies ml,hpa
+# Runs whose CSV already exists are skipped, so you can stop it (Ctrl+C) and start it again the same day.
+# Results go to ..\data\batch-<date>\: <strategy>-r<round>.csv, logs, batch-results.txt; report: ..\results\report.html
 
-$rounds     = 5
-$strategies = @("ml", "yesterday", "current")   # interleaved; add "hpa" to include HPA runs
-$url        = "http://192.168.2.251:8080/work?iterations=100000"
-$loadgenPy  = ".\.venv\Scripts\python.exe"
-$scalerPy   = "..\scaler\.venv\Scripts\python.exe"
-$data       = "..\data"
+param(
+    [int]$Rounds = 5,
+    [string[]]$Strategies = @("ml", "yesterday", "current")    # any of: ml, yesterday, current, hpa
+)
+
+$server       = "192.168.2.251"                                  # change here for another server
+$url          = "http://${server}:8080/work?iterations=100000"
+$loadgenPy    = ".\.venv\Scripts\python.exe"
+$scalerPy     = "..\scaler\.venv\Scripts\python.exe"
+$forecastPy   = "..\forecasting\.venv\Scripts\python.exe"
+$data         = "..\data"
+
+# "-Strategies ml,hpa" arrives as one string when run with -File: split it
+$Strategies = @($Strategies -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+
+# ---- Pre-flight: stop now with a clear message, not 20 minutes into a run ----
+function Fail($message) { Write-Host "PRE-FLIGHT FAILED: $message" -ForegroundColor Red; exit 1 }
+
+$bad = $Strategies | Where-Object { $_ -notin @("ml", "yesterday", "current", "hpa") }
+if ($bad) { Fail "unknown strategy '$($bad -join ', ')'; use ml, yesterday, current, hpa" }
+if ((kubectl config current-context 2>$null) -ne "homelab") {
+    Fail "kubectl is not on the homelab context: run  kubectl config use-context homelab" }
+kubectl get nodes 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) { Fail "cluster unreachable: is the server on (and Tailscale on, if remote)?" }
+try { Invoke-WebRequest "http://${server}:8080/health" -TimeoutSec 5 -UseBasicParsing | Out-Null }
+catch { Fail "the API doesn't answer at ${server}:8080 (kubectl get pods)" }
+if (-not (Test-Path $loadgenPy)) { Fail "missing loadgen venv (README section 5)" }
+if (($Strategies | Where-Object { $_ -ne "hpa" }) -and -not (Test-Path $scalerPy)) {
+    Fail "missing scaler venv (README section 5)" }
+if (($Strategies -contains "ml") -and -not (Test-Path "..\forecasting\model.joblib")) {
+    Fail "model missing: run train_model.py in forecasting\ (README section 5)" }
+if (-not (Test-Path "$data\wikipedia_hourly.csv")) { Fail "traffic data missing: $data\wikipedia_hourly.csv" }
+if (-not (Test-Path $forecastPy)) { Write-Host "Note: no forecasting venv, so no report at the end" -ForegroundColor Yellow }
+Write-Host "Pre-flight OK: $Rounds round(s) of $($Strategies -join ', ')" -ForegroundColor Green
+
 $out        = "$data\batch-$(Get-Date -Format yyyy-MM-dd)"          # this batch's own folder
 New-Item -ItemType Directory -Force $out | Out-Null
 $batchLog   = "$out\batch.log"
@@ -21,8 +52,8 @@ function Note($text) {
 
 $scaler = $null; $pf = $null
 try {
-    for ($round = 1; $round -le $rounds; $round++) {
-        foreach ($s in $strategies) {
+    for ($round = 1; $round -le $Rounds; $round++) {
+        foreach ($s in $Strategies) {
             $name = "$s-r$round"
             $csv  = "$out\$name.csv"
             if (Test-Path $csv) { Note "skip $name (already done)"; continue }
@@ -89,3 +120,9 @@ finally {
 
 kubectl apply -f ..\k8s\hpa.yaml      # leave the cluster with the HPA on
 Note "BATCH DONE"
+
+# Build the report from all runs so far
+if (Test-Path $forecastPy) {
+    & $forecastPy ..\analysis\compare_runs.py
+    Note "Report: results\report.html"
+}
