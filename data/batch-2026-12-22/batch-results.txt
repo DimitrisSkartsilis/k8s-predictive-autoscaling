@@ -1,0 +1,45 @@
+﻿ml-r6  (2026-12-22 00:14-00:28)
+run        avg p95   max p95  slow secs   pod-min  max pods
+ml-r6         0.25      0.37          0      29.0         3
+yesterday-r6  (2026-12-22 00:33-00:47)
+run        avg p95   max p95  slow secs   pod-min  max pods
+yesterday-r6      0.26      0.49          0      29.0         3
+current-r6  (2026-12-22 00:52-01:06)
+run        avg p95   max p95  slow secs   pod-min  max pods
+current-r6      0.29      0.80         60      26.0         3
+ml-r7  (2026-12-22 01:11-01:25)
+run        avg p95   max p95  slow secs   pod-min  max pods
+ml-r7         0.24      0.25          0      29.0         3
+yesterday-r7  (2026-12-22 01:30-01:44)
+run        avg p95   max p95  slow secs   pod-min  max pods
+yesterday-r7      0.25      0.36          0      29.0         3
+current-r7  (2026-12-22 01:49-02:03)
+run        avg p95   max p95  slow secs   pod-min  max pods
+current-r7      0.26      0.44          0      26.5         3
+ml-r8  (2026-12-22 02:08-02:22)
+run        avg p95   max p95  slow secs   pod-min  max pods
+ml-r8         0.25      0.37          0      29.0         3
+yesterday-r8  (2026-12-22 02:27-02:41)
+run        avg p95   max p95  slow secs   pod-min  max pods
+yesterday-r8      0.24      0.25          0      28.5         3
+current-r8  (2026-12-22 02:46-03:00)
+run        avg p95   max p95  slow secs   pod-min  max pods
+current-r8      0.24      0.34          0      27.0         3
+ml-r9  (2026-12-22 03:05-03:19)
+run        avg p95   max p95  slow secs   pod-min  max pods
+ml-r9         0.24      0.25          0      29.5         3
+yesterday-r9  (2026-12-22 03:24-03:38)
+run        avg p95   max p95  slow secs   pod-min  max pods
+yesterday-r9      0.24      0.35          0      29.0         3
+current-r9  (2026-12-22 03:43-03:57)
+run        avg p95   max p95  slow secs   pod-min  max pods
+current-r9      0.26      0.46          0      26.0         3
+ml-r10  (2026-12-22 04:02-04:16)
+run        avg p95   max p95  slow secs   pod-min  max pods
+ml-r10        0.24      0.25          0      29.0         3
+yesterday-r10  (2026-12-22 04:21-04:35)
+run        avg p95   max p95  slow secs   pod-min  max pods
+yesterday-r10      0.24      0.25          0      29.0         3
+current-r10  (2026-12-22 04:40-04:54)
+run        avg p95   max p95  slow secs   pod-min  max pods
+current-r10      0.24      0.35          0      26.5         3
