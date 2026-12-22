@@ -348,4 +348,32 @@ All with the final settings above; all 3020 sent, 3020 ok, 0 failed.
 
 ## Batch 2026-12-22: replaying Sat 21 Nov, 5 rounds × (ml, yesterday, current, hpa)
 
-- Started 09:26 (`-TraceDay 2026-11-21 -Strategies ml,yesterday,current,hpa`); pre-flight: ruler 5,230,927 → 1, 10,408,526 → 8 req/s, warm-up 3.87. In progress.
+- Started 09:26 (`-TraceDay 2026-11-21 -Strategies ml,yesterday,current,hpa`); pre-flight: ruler 5,230,927 → 1, 10,408,526 → 8 req/s, warm-up 3.87. Finished 15:45, no export failures.
+
+| Strategy | runs | avg p95 | max p95 | slow secs | pod-min | max pods |
+|---|---|---|---|---|---|---|
+| hpa | 5 | 0.30 (0.24–0.39) | 0.77 (0.26–1.97) | 42 (0–165) | 24.7 (23.5–25.5) | 2–3 |
+| current | 5 | 0.33 (0.24–0.68) | 0.66 (0.26–2.04) | 48 (0–240) | 26.2 (25.5–27.0) | 3 |
+| yesterday | 5 | 0.26 (0.24–0.29) | 0.42 (0.26–0.84) | 12 (0–60) | 23.9 (23.5–24.0) | 2 |
+| ml | 5 | 0.25 (0.24–0.25) | 0.33 (0.25–0.42) | 0 (0–0) | 24.3 (24.0–25.0) | 2 |
+
+Mean (best–worst run). Medians and Mann–Whitney against the HPA:
+
+| Strategy | avg p95 | max p95 | slow secs | pod-min |
+|---|---|---|---|---|
+| hpa | 0.26 | 0.40 | 0 | 25.5 |
+| current | 0.25 (p=0.841) | 0.32 (p=0.841) | 0 (p=0.797) | 26.0 (p=0.043) |
+| yesterday | 0.24 (p=0.421) | 0.31 (p=0.841) | 0 (p=0.607) | 24.0 (p=0.507) |
+| ml | 0.25 (p=0.310) | 0.34 (p=0.421) | 0 (p=0.180) | 24.0 (p=0.667) |
+
+Runs with slow seconds: hpa-r1 (165), hpa-r2 (45), current-r1 (240), yesterday-r5 (60); none for ml.
+
+- ML: no slow second in any run (now on two days) and, on Saturday, no extra cost: peak 6.35 req/s fits on 2 pods, so it never held a 3rd. ML and yesterday stayed at 2 pods all day; current reached 3 in every run.
+- Late-morning climb (replayed hours ~13–16): HPA and current still on 1 pod while ML/yesterday already on 2; average p95 up to 0.39 s. A real, mild reactive-lag effect.
+- **hpa-r1, row by row:** 10:30:45–10:31:15 p95 0.83 s at 1.4 req/s, 1 pod, CPU 0.12 (idle: outside noise); 10:33:30–10:34:15 1 pod at 3.7 req/s, p95 up to 0.76 (genuine lag before the 2nd pod); 10:36:15–10:37:00 2 pods at 6 req/s (3 per pod, CPU 0.55 of 1.0, calibrated as safe), p95 0.95.
+- **current-r1:** from 10:16:15 p95 1.4–2.0 s on 2 pods with CPU about half the limit; still 1.8 s at 10:19 with 3 pods and 3.8 req/s. More pods did not help, so the pods were not the bottleneck.
+- The two big failures ran back to back early in the batch (10:08–10:41); the 6 reactive runs after noon had no slow second. Likely an outside disturbance on the server or the laptop that morning. Runs kept (not removed after seeing results), reported with this explanation.
+
+## Batch 2026-12-22 (night): replaying Sat 21 Nov, rounds r6–r10 × (ml, yesterday, current, hpa)
+
+- Started 23:00 (`-TraceDay 2026-11-21 -Strategies ml,yesterday,current,hpa -Rounds 10 -FirstRound 6`), same folder; morning log saved as `batch-r1-5.log`. Goal: 10 runs per strategy, and whether the morning failures repeat on a quiet night. In progress.
