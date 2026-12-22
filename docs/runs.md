@@ -11,6 +11,8 @@ All with the final settings below.
 | `data/hpa-baseline-2026-12-13/` | hpa | hl-run8–12 | 13 Dec |
 | `data/batch-2026-12-20/` | hpa | hpa-r1–5 | 20 Dec |
 | `data/batch-2026-12-21/` | ml, yesterday, current | `<strategy>`-r1–5 | 21 Dec |
+| `data/batch-2026-12-22/` | ml, yesterday, current | `<strategy>`-r6–10 | 22 Dec (night) |
+| `data/batch-2026-12-22-day2026-11-21/` | all four, **replaying Sat 21 Nov** | `<strategy>`-r1–5 | 22 Dec (in progress) |
 
 Not comparable (kept as history): `data/laptop/` (run1–7), `data/homelab-history/` (hl-run1–7). Calibrations and pod-count tests: `data/calibration/`.
 
@@ -39,17 +41,20 @@ Not comparable (kept as history): `data/laptop/` (run1–7), `data/homelab-histo
 | 20 Dec | Limits re-checked | Same per pod; machine comfortable to ~7 req/s. |
 | 20 Dec | First batch: hpa-r1–5 valid | Scaler runs crashed (Windows text encoding, `→`); deleted, fixed. HPA baseline now 10 runs. |
 | 21 Dec | Batch of ml, yesterday, current (5 each) | ML best and most consistent latency, ~14% more pods than the HPA; `yesterday` late at Monday's morning rise. |
+| 21 Dec | Multi-day support; days chosen | Each day: model trained up to the day before, ruler from its previous week. 28 Nov and 22 Nov peak above ~7 req/s (rejected); Sat 21 Nov (6.35) and Fri 27 Nov, post-Thanksgiving (6.55) fit. |
+| 22 Dec | 23 Nov rounds r6–10 (night); Mann–Whitney in the report | 10 runs per strategy: ML's lower worst latency p = 0.045, its higher cost p < 0.001. |
+| 22 Dec | Batch replaying Sat 21 Nov | In progress. |
 
-## Results (21 Dec)
+## Results: 23 Nov (10 runs per strategy)
 
-| Strategy | Runs | worst latency (max p95) | slow seconds | pod-minutes |
-|---|---|---|---|---|
-| hpa | 10 | 0.37 s (0.25–0.71) | 12 (0–75) | 25.7 |
-| current | 5 | 0.34 s (0.25–0.45) | 0 | 26.4 |
-| yesterday | 5 | 0.48 s (0.25–1.30) | 12 (0–60) | 28.8 |
-| ml | 5 | 0.27 s (0.25–0.35) | 0 | 29.4 |
+| Strategy | worst latency (max p95) | slow seconds | pod-minutes |
+|---|---|---|---|
+| hpa | 0.37 s (0.25–0.71) | 12 (0–75) | 25.7 |
+| current | 0.41 s (0.25–0.80) | 6 (0–60) | 26.4 |
+| yesterday | 0.41 s (0.25–1.30) | 6 (0–60) | 28.9 |
+| ml | 0.29 s (0.25–0.37) | 0 (0–0) | 29.2 |
 
-Mean of runs (best–worst run). Full table and charts: `results/report.html`. The two 60–75 s outliers (hl-run9, yesterday-r4) and hpa-r5's 45 s are single slow minutes with enough pods running: short server hiccups stretched by the 1-minute p95 window.
+Mean of runs (best–worst run). Against the HPA (Mann–Whitney, medians): ML's worst latency 0.25 vs 0.29 s, p = 0.045; ML and yesterday cost more, p < 0.001; nothing else significant. Slow minutes with enough pods running are short server hiccups stretched by the 1-minute p95 window; ML had none in 10 runs. Full tables and charts: `results/report.html`.
 
 ## Lessons
 

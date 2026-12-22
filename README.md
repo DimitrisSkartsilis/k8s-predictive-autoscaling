@@ -16,14 +16,17 @@ You need the cluster running (section 4) and the three Python environments (sect
 powershell -ExecutionPolicy Bypass -File .\run_batch.ps1
 ```
 
-This runs every strategy several times, unattended (about 19 minutes per run; 5 rounds × 3 strategies ≈ 4.7 hours). Keep the laptop plugged in and awake. Each run's data, logs and a one-line summary go to `data/batch-<date>/`. Stopping it (Ctrl+C) is safe, and starting it again the same day skips finished runs.
+It first checks that everything is in place (cluster, app, environments, model) and stops with a clear message if not. Then it runs every strategy several times, unattended (about 19 minutes per run; 5 rounds × 3 strategies ≈ 4.7 hours), and builds the report at the end. Keep the laptop plugged in and awake. Each run's data, logs and a one-line summary go to `data/batch-<date>/`. Stopping it (Ctrl+C) is safe, and starting it again the same day skips finished runs.
 
-Then, from the repo root:
+Choose rounds and strategies (`ml`, `yesterday`, `current`, `hpa`) with options:
 
 ```powershell
-forecasting\.venv\Scripts\python.exe analysis\compare_runs.py
-start results\report.html
+powershell -ExecutionPolicy Bypass -File .\run_batch.ps1 -Rounds 3 -Strategies ml,hpa
 ```
+
+**Another day:** train its model (section 5, `--day`), then add `-TraceDay`, e.g. `-TraceDay 2026-11-21 -Strategies ml,yesterday,current,hpa`. The day's ruler and warm-up rate are worked out automatically (`loadgen/day_settings.py`); its runs go to `data/batch-<date>-day<D>/` and its report to `results/day-<D>/` (`compare_runs.py --day <D>`).
+
+When it ends, open the report (from the repo root): `start results\report.html`. To rebuild it at any time, even mid-batch: `forecasting\.venv\Scripts\python.exe analysis\compare_runs.py`.
 
 `report.html` shows, per strategy: a table (mean of runs, best and worst run) and two charts of the replayed day (latency, and pods with the traffic behind it). The same table is in `results/summary.md` and `summary.csv`.
 
@@ -98,7 +101,7 @@ The server is a dedicated small PC (Pentium G4600, 2 cores / 4 threads, 7.6 GB),
 
 **You need:** a Linux server on your network (here Ubuntu Server 24.04 at `192.168.2.251`), and a Windows laptop with git, Python 3.12, [kubectl](https://kubernetes.io/docs/tasks/tools/) and [Helm](https://helm.sh/docs/intro/install/).
 
-> **Different server address?** Replace `192.168.2.251` in: the k3s install command and kubeconfig below, `loadgen/run_batch.ps1` and `loadgen/calibrate.ps1` (the `$url` line), and the commands in section 6.
+> **Different server address?** Replace `192.168.2.251` in: the k3s install command and kubeconfig below, the `$server` line of `loadgen/run_batch.ps1`, the `$url` line of `loadgen/calibrate.ps1`, and the commands in section 6.
 
 **Server:** install k3s.
 
@@ -140,13 +143,13 @@ cd forecasting; python -m venv .venv; .\.venv\Scripts\pip install pandas matplot
 
 The scikit-learn version must be the same in `scaler` and `forecasting` (the model is saved by one and loaded by the other).
 
-**The forecast model** (once, or after changing it):
+**The forecast model**, once per replayed day:
 
 ```powershell
-cd forecasting; .\.venv\Scripts\python train_model.py
+cd forecasting; .\.venv\Scripts\python train_model.py --day 2026-11-23
 ```
 
-It trains on all data up to 22 Nov (the replayed day is never seen) and saves `model.joblib`.
+It trains on all data *before* that day (the replayed day is never seen) and saves `model-2026-11-23.joblib`.
 
 ---
 
@@ -174,18 +177,18 @@ python summarize_runs.py ..\data\my-run.csv --threshold 0.5
 ---
 
 ## 7. Results so far
- 
-From `results/report.html` (21 Dec; mean of runs, best–worst run in brackets; lower is better):
- 
+
+**Monday 23 Nov, 10 runs per strategy** (`results/report.html`; mean of runs, best–worst run in brackets; lower is better):
+
 | Strategy | Runs | typical latency (avg p95) | worst latency (max p95) | slow seconds | pod-minutes |
 |---|---|---|---|---|---|
 | hpa | 10 | 0.25 s (0.24–0.30) | 0.37 s (0.25–0.71) | 12 (0–75) | 25.7 (24.0–28.8) |
-| current | 5 | 0.25 s (0.24–0.26) | 0.34 s (0.25–0.45) | 0 | 26.4 (26.0–27.0) |
-| yesterday | 5 | 0.26 s (0.24–0.33) | 0.48 s (0.25–1.30) | 12 (0–60) | 28.8 (28.5–29.0) |
-| ml | 5 | 0.24 s (0.24–0.24) | 0.27 s (0.25–0.35) | 0 | 29.4 (29.0–29.5) |
- 
-- **ML** gave the best and most consistent latency, but used about **14% more pods** than the HPA: it adds pods early and keeps them through the evening peak.
-- **yesterday** matches ML except at Monday morning's rise: copying Sunday, it adds a pod late. ML knows the weekday.
-- **current** (reactive on req/s) is cheap and solid; the **HPA** usually copes, with short bumps when pods arrive late and cold.
-- 3 of 25 runs had one slow minute with enough pods already running (a few-second server hiccup, stretched to 60 s by the 1-minute p95 window), not caused by any strategy.
-- 5 runs per strategy show the patterns; the ranges still overlap, so these are tendencies, not proofs.
+| current | 10 | 0.25 s (0.24–0.29) | 0.41 s (0.25–0.80) | 6 (0–60) | 26.4 (26.0–27.0) |
+| yesterday | 10 | 0.25 s (0.24–0.33) | 0.41 s (0.25–1.30) | 6 (0–60) | 28.9 (28.5–29.0) |
+| ml | 10 | 0.24 s (0.24–0.25) | 0.29 s (0.25–0.37) | 0 (0–0) | 29.2 (29.0–29.5) |
+
+- **ml** is the only strategy with no slow minute in any run, and has the lowest worst-case latency (median 0.25 s vs 0.29 s for the HPA, Mann–Whitney p = 0.045: significant, just). It costs more: ~29 pod-minutes vs ~25 for the HPA (p < 0.001), because it adds pods early and holds a 3rd pod through the evening.
+- **yesterday** costs as much as ML but is late at Monday's morning rise (it copies Sunday). **current** and the **HPA** are cheap; their latency differences from each other are not significant.
+- The few slow minutes (with enough pods running) are short server hiccups, stretched to 60 s by the 1-minute p95 window; they hit every strategy except ML, possibly because ML's spare pod absorbs them.
+
+**More days** (in progress): Saturday 21 Nov and Friday 27 Nov, the day after Thanksgiving. Forecast error on each day (model vs same hour yesterday): 23 Nov 2.7% vs 4.2%, 21 Nov 1.9% vs 2.8%, 27 Nov 2.6% vs **1.7%** (there, the simple forecast is better).

@@ -308,3 +308,44 @@ All with the final settings above; all 3020 sent, 3020 ok, 0 failed.
 - 5 runs per strategy show the tendencies, but the latency ranges overlap: not proof.
 
 **Next options** (to discuss with the supervisor): a steeper scenario (faster replay, or a day with sharper rises); a hybrid strategy (forecast + reactive safety net); tuning ML's per-pod target to match the HPA's cost.
+
+## Multi-day support and choice of days (2026-12-21)
+
+- `forecasting/train_model.py --day D`: trains on everything before D, saves `model-D.joblib` (for 23 Nov identical to the old `model.joblib`: 1,104 hours, 2.7% vs 4.2%).
+- `loadgen/day_settings.py --day D`: prints D's ruler (quietest and busiest hour of the 7 days before D) and warm-up rate; for 23 Nov it reproduces 5230927, 10243932, 4.95.
+- `run_batch.ps1 -TraceDay D` uses both, writes to `data/batch-<date>-day<D>/`; `compare_runs.py --day D` reports to `results/day-<D>/`. Also new: `-FirstRound` (continue round numbering), pre-flight checks, report at the end.
+- Candidate days (ruler 1–8 from each day's previous week; dry-run peaks):
+
+| Day | Kind | Ruler (low, high) | Warm-up | Peak | Model / yesterday error | Decision |
+|---|---|---|---|---|---|---|
+| Sat 28 Nov | weekend | 5,380,710 / 9,940,746 | 5.08 | 7.27 | 4.3% / 5.7% | rejected: peak at the ~7 req/s ceiling |
+| Sun 22 Nov | weekend | 5,230,927 / 10,408,526 | 4.69 | 7.37 | – | rejected: peak too high |
+| **Sat 21 Nov** | weekend | 5,230,927 / 10,408,526 | 3.87 | 6.35 | 1.9% / 2.8% | **chosen** |
+| **Fri 27 Nov** | day after Thanksgiving | 5,230,927 / 9,940,746 | 4.51 | 6.55 | 2.6% / **1.7%** | **chosen** (the simple forecast wins here) |
+
+## Batch 2026-12-22 (night): 23 Nov, rounds r6–r10 × (ml, yesterday, current)
+
+- Started 00:10 (`run_batch.ps1 -FirstRound 6`, delayed start), all 15 runs completed; per-run lines in `data/batch-2026-12-22/batch-results.txt`.
+- **23 Nov with 10 runs per strategy** (`compare_runs.py`):
+
+| Strategy | Runs | avg p95 | max p95 | slow secs | pod-min |
+|---|---|---|---|---|---|
+| hpa | 10 | 0.25 (0.24–0.30) | 0.37 (0.25–0.71) | 12 (0–75) | 25.7 (24.0–28.8) |
+| current | 10 | 0.25 (0.24–0.29) | 0.41 (0.25–0.80) | 6 (0–60) | 26.4 (26.0–27.0) |
+| yesterday | 10 | 0.25 (0.24–0.33) | 0.41 (0.25–1.30) | 6 (0–60) | 28.9 (28.5–29.0) |
+| ml | 10 | 0.24 (0.24–0.25) | 0.29 (0.25–0.37) | 0 (0–0) | 29.2 (29.0–29.5) |
+
+- **Against the HPA** (medians; Mann–Whitney two-sided, added to the report on 22 Dec):
+
+| Strategy | avg p95 | max p95 | slow secs | pod-min |
+|---|---|---|---|---|
+| hpa | 0.24 | 0.29 | 0 | 25.2 |
+| current | 0.25 (p=0.473) | 0.39 (p=0.473) | 0 (p=0.584) | 26.5 (p=0.135) |
+| yesterday | 0.24 (p=0.970) | 0.30 (p=0.734) | 0 (p=0.584) | 29.0 (p<0.001) |
+| ml | 0.24 (p=0.473) | 0.25 (p=0.045) | 0 (p=0.168) | 29.2 (p<0.001) |
+
+- ML: only strategy with no slow minute in 10 runs; lower worst latency than the HPA (p = 0.045, borderline: with 16 tests one such result can be luck). ML and yesterday clearly cost more. A new slow minute appeared in one `current` run (r6–r10). Hypothesis: ML's 3rd pod through the evening gives spare capacity that absorbs the random hiccups.
+
+## Batch 2026-12-22: replaying Sat 21 Nov, 5 rounds × (ml, yesterday, current, hpa)
+
+- Started 09:26 (`-TraceDay 2026-11-21 -Strategies ml,yesterday,current,hpa`); pre-flight: ruler 5,230,927 → 1, 10,408,526 → 8 req/s, warm-up 3.87. In progress.
