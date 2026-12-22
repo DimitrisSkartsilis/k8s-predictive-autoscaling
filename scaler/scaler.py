@@ -82,8 +82,9 @@ def main() -> None:
     parser.add_argument("--max-rps", type=float, default=8)
     parser.add_argument("--view-low", type=float, default=5230927)
     parser.add_argument("--view-high", type=float, default=10243932)
-    parser.add_argument("--model", default="../forecasting/model.joblib")
+    parser.add_argument("--model", help="default: ../forecasting/model-<trace-day>.joblib")
     args = parser.parse_args()
+    args.model = args.model or f"../forecasting/model-{args.trace_day}.joblib"
 
     forecaster = None
     if args.strategy != "current":

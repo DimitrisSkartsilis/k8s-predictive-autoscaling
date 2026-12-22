@@ -2,12 +2,16 @@
 # From loadgen/:
 #   powershell -ExecutionPolicy Bypass -File .\run_batch.ps1
 #   powershell -ExecutionPolicy Bypass -File .\run_batch.ps1 -Rounds 3 -Strategies ml,hpa
+#   powershell -ExecutionPolicy Bypass -File .\run_batch.ps1 -FirstRound 6     # rounds r6-r10, next to earlier r1-r5
+#   powershell -ExecutionPolicy Bypass -File .\run_batch.ps1 -TraceDay 2026-11-28 -Strategies ml,yesterday,current,hpa
 # Runs whose CSV already exists are skipped, so you can stop it (Ctrl+C) and start it again the same day.
 # Results go to ..\data\batch-<date>\: <strategy>-r<round>.csv, logs, batch-results.txt; report: ..\results\report.html
 
 param(
     [int]$Rounds = 5,
-    [string[]]$Strategies = @("ml", "yesterday", "current")    # any of: ml, yesterday, current, hpa
+    [int]$FirstRound = 1,                                       # e.g. 6 to add rounds r6-r10 to earlier ones
+    [string[]]$Strategies = @("ml", "yesterday", "current"),   # any of: ml, yesterday, current, hpa
+    [string]$TraceDay = "2026-11-23"                            # the Wikipedia day to replay
 )
 
 $server       = "192.168.2.251"                                  # change here for another server
@@ -34,13 +38,22 @@ catch { Fail "the API doesn't answer at ${server}:8080 (kubectl get pods)" }
 if (-not (Test-Path $loadgenPy)) { Fail "missing loadgen venv (README section 5)" }
 if (($Strategies | Where-Object { $_ -ne "hpa" }) -and -not (Test-Path $scalerPy)) {
     Fail "missing scaler venv (README section 5)" }
-if (($Strategies -contains "ml") -and -not (Test-Path "..\forecasting\model.joblib")) {
-    Fail "model missing: run train_model.py in forecasting\ (README section 5)" }
 if (-not (Test-Path "$data\wikipedia_hourly.csv")) { Fail "traffic data missing: $data\wikipedia_hourly.csv" }
-if (-not (Test-Path $forecastPy)) { Write-Host "Note: no forecasting venv, so no report at the end" -ForegroundColor Yellow }
-Write-Host "Pre-flight OK: $Rounds round(s) of $($Strategies -join ', ')" -ForegroundColor Green
+$model = "..\forecasting\model-$TraceDay.joblib"
+if (($Strategies -contains "ml") -and -not (Test-Path $model)) {
+    Fail "model missing for $TraceDay : in forecasting\ run  python train_model.py --day $TraceDay" }
 
-$out        = "$data\batch-$(Get-Date -Format yyyy-MM-dd)"          # this batch's own folder
+# The day's ruler (from its previous week) and warm-up rate
+$settings = & $loadgenPy day_settings.py --day $TraceDay
+if ($LASTEXITCODE -ne 0) { Fail "no usable data for $TraceDay ($settings)" }
+$viewLow, $viewHigh, $warmup = $settings -split " "
+Write-Host "Day $TraceDay : ruler $viewLow -> 1 req/s, $viewHigh -> 8 req/s, warm-up $warmup req/s"
+if (-not (Test-Path $forecastPy)) { Write-Host "Note: no forecasting venv, so no report at the end" -ForegroundColor Yellow }
+Write-Host "Pre-flight OK: day $TraceDay, rounds r$FirstRound-r$($FirstRound + $Rounds - 1) of $($Strategies -join ', ')" -ForegroundColor Green
+
+# This batch's own folder; days other than 23 Nov get the day in the name, so results never mix
+$out = "$data\batch-$(Get-Date -Format yyyy-MM-dd)"
+if ($TraceDay -ne "2026-11-23") { $out += "-day$TraceDay" }
 New-Item -ItemType Directory -Force $out | Out-Null
 $batchLog   = "$out\batch.log"
 
@@ -52,7 +65,7 @@ function Note($text) {
 
 $scaler = $null; $pf = $null
 try {
-    for ($round = 1; $round -le $Rounds; $round++) {
+    for ($round = $FirstRound; $round -lt $FirstRound + $Rounds; $round++) {
         foreach ($s in $Strategies) {
             $name = "$s-r$round"
             $csv  = "$out\$name.csv"
@@ -77,14 +90,15 @@ try {
             $scaler = $null
             if ($s -ne "hpa") {
                 $scaler = Start-Process $scalerPy -PassThru -WindowStyle Hidden -WorkingDirectory ..\scaler `
-                    -ArgumentList "-u -X utf8 scaler.py --strategy $s --start-at $startText" `
+                    -ArgumentList ("-u -X utf8 scaler.py --strategy $s --start-at $startText --trace-day $TraceDay " +
+                                  "--view-low $viewLow --view-high $viewHigh --model $model") `
                     -RedirectStandardOutput "$out\$name-scaler.log" -RedirectStandardError "$out\$name-scaler.err"
             }
 
             Note "START $name (start-at $startText)"
-            & $loadgenPy loadgen.py --url $url --base 4.95 --warmup 180 `
-                --trace ..\data\wikipedia_hourly.csv --trace-day 2026-11-23 `
-                --min-rps 1 --max-rps 8 --view-low 5230927 --view-high 10243932 `
+            & $loadgenPy loadgen.py --url $url --base $warmup --warmup 180 `
+                --trace ..\data\wikipedia_hourly.csv --trace-day $TraceDay `
+                --min-rps 1 --max-rps 8 --view-low $viewLow --view-high $viewHigh `
                 --start-at $startText *>&1 | Tee-Object "$out\$name-loadgen.log"
 
             # Export window: replay start rounded up to the minute, +14 min (same rule as by hand)
@@ -123,6 +137,6 @@ Note "BATCH DONE"
 
 # Build the report from all runs so far
 if (Test-Path $forecastPy) {
-    & $forecastPy ..\analysis\compare_runs.py
+    & $forecastPy ..\analysis\compare_runs.py --day $TraceDay
     Note "Report: results\report.html"
 }
