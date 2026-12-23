@@ -374,6 +374,30 @@ Runs with slow seconds: hpa-r1 (165), hpa-r2 (45), current-r1 (240), yesterday-r
 - **current-r1:** from 10:16:15 p95 1.4–2.0 s on 2 pods with CPU about half the limit; still 1.8 s at 10:19 with 3 pods and 3.8 req/s. More pods did not help, so the pods were not the bottleneck.
 - The two big failures ran back to back early in the batch (10:08–10:41); the 6 reactive runs after noon had no slow second. Likely an outside disturbance on the server or the laptop that morning. Runs kept (not removed after seeing results), reported with this explanation.
 
-## Batch 2026-12-22 (night): replaying Sat 21 Nov, rounds r6–r10 × (ml, yesterday, current, hpa)
+## Batch 2026-12-22/23 (night): replaying Sat 21 Nov, rounds r6–r13 × (ml, yesterday, current, hpa)
 
-- Started 23:00 (`-TraceDay 2026-11-21 -Strategies ml,yesterday,current,hpa -Rounds 10 -FirstRound 6`), same folder; morning log saved as `batch-r1-5.log`. Goal: 10 runs per strategy, and whether the morning failures repeat on a quiet night. In progress.
+- Started 23:20 with `-Rounds 10 -FirstRound 6`, same folder; morning log saved as `batch-r1-5.log`. `-Rounds` is the number of rounds, so this meant r6–r15; stopped by hand after hpa-r13 (09:24) so every strategy has 13 runs. HPA re-applied by hand.
+- ml-r6: `EXPORT FAILED` (likely the port-forward not ready after 5 s on the first run). The run itself was fine; exported by hand from Prometheus (window 23:24–23:38, from start-at 23:20:41 + 180 s): avg p95 0.24, max 0.26, 0 slow, 24.0 pod-min, 2 pods. Added to `batch-results.txt`.
+
+All 13 runs (r1–r13):
+
+| Strategy | runs | avg p95 | max p95 | slow secs | pod-min |
+|---|---|---|---|---|---|
+| hpa | 13 | 0.27 (0.24–0.39) | 0.54 (0.25–1.97) | 18 (0–165) | 24.4 (23.0–27.0) |
+| current | 13 | 0.28 (0.24–0.68) | 0.49 (0.26–2.04) | 20 (0–240) | 26.3 (25.5–27.5) |
+| yesterday | 13 | 0.25 (0.24–0.30) | 0.40 (0.25–0.96) | 10 (0–60) | 23.8 (23.5–24.0) |
+| ml | 13 | 0.25 (0.24–0.25) | 0.31 (0.25–0.42) | 0 (0–0) | 24.3 (24.0–25.0) |
+
+Medians and Mann–Whitney against the HPA:
+
+| Strategy | avg p95 | max p95 | slow secs | pod-min |
+|---|---|---|---|---|
+| hpa | 0.25 | 0.35 | 0 | 24.0 |
+| current | 0.25 (p=0.720) | 0.32 (p=0.878) | 0 (p=0.655) | 26.0 (p=0.001) |
+| yesterday | 0.24 (p=0.473) | 0.30 (p=0.608) | 0 (p=1.000) | 24.0 (p=0.786) |
+| ml | 0.24 (p=0.081) | 0.26 (p=0.137) | 0 (p=0.079) | 24.5 (p=0.463) |
+
+- ML: no slow second in 13 runs (23 over both days), same cost as the HPA. Latency gain consistent in direction but not significant (p 0.08–0.14).
+- Average p95 over the day never crosses 0.5 s for any strategy with 13 runs; reactive bumps at each rise (replayed hours ~9, 14–16, 18–20), ML lowest throughout.
+- No repeat of the morning's big failures in the 8 night rounds, which supports the outside-disturbance reading.
+- To fix later: give the port-forward longer before the first run's export, or retry the export once.

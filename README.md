@@ -191,15 +191,17 @@ python summarize_runs.py ..\data\my-run.csv --threshold 0.5
 - **yesterday** costs as much as ML but is late at Monday's morning rise (it copies Sunday). **current** and the **HPA** are cheap; their latency differences from each other are not significant.
 - The few slow minutes (with enough pods running) are short server hiccups, stretched to 60 s by the 1-minute p95 window; they hit every strategy except ML, possibly because ML's spare pod absorbs them.
  
-**Saturday 21 Nov, 5 runs per strategy** (`results/day-2026-11-21/report.html`; 10 runs in progress):
+**Saturday 21 Nov, 13 runs per strategy** (`results/day-2026-11-21/report.html`):
  
-| Strategy | Runs | worst latency (max p95) | slow seconds | runs with slow seconds | pod-minutes |
+| Strategy | Runs | typical latency (avg p95) | worst latency (max p95) | slow seconds | pod-minutes |
 |---|---|---|---|---|---|
-| hpa | 5 | 0.77 s (0.26–1.97) | 42 (0–165) | 2 of 5 | 24.7 (23.5–25.5) |
-| current | 5 | 0.66 s (0.26–2.04) | 48 (0–240) | 1 of 5 | 26.2 (25.5–27.0) |
-| yesterday | 5 | 0.42 s (0.26–0.84) | 12 (0–60) | 1 of 5 | 23.9 (23.5–24.0) |
-| ml | 5 | 0.33 s (0.25–0.42) | 0 (0–0) | 0 of 5 | 24.3 (24.0–25.0) |
+| hpa | 13 | 0.27 s (0.24–0.39) | 0.54 s (0.25–1.97) | 18 (0–165) | 24.4 (23.0–27.0) |
+| current | 13 | 0.28 s (0.24–0.68) | 0.49 s (0.26–2.04) | 20 (0–240) | 26.3 (25.5–27.5) |
+| yesterday | 13 | 0.25 s (0.24–0.30) | 0.40 s (0.25–0.96) | 10 (0–60) | 23.8 (23.5–24.0) |
+| ml | 13 | 0.25 s (0.24–0.25) | 0.31 s (0.25–0.42) | 0 (0–0) | 24.3 (24.0–25.0) |
  
-- **ml** again has no slow second in any run, and here at the **same cost as the HPA**: Saturday's peak fits on 2 pods, so it never holds a 3rd.
-- The reactive strategies lag at the late-morning climb (1 pod while ML has 2): a mild, real effect. The two big failures (hpa-r1, current-r1) happened with pods far from their CPU limit and did not clear with more pods, so they look like an outside disturbance; they are kept and explained in `docs/runs-detailed.md`.
-- With 5 runs only `current`'s higher cost is significant (p = 0.043).
+- **ml** again has no slow second in any run (23 runs over two days), and here at the **same cost as the HPA** (median 24.5 vs 24.0 pod-minutes, p = 0.46): Saturday's peak fits on 2 pods, so it never holds a 3rd.
+- ML's better latency is a trend, not yet significant: worst latency median 0.26 vs 0.35 s (p = 0.14), slow seconds p = 0.08. Only `current`'s higher cost is significant (p = 0.001).
+- The reactive strategies lag at each rise (1 pod while ML has 2 at the late-morning climb). The two big failures (hpa-r1, current-r1, first morning batch) happened with pods far from their CPU limit and did not clear with more pods; the 8 night rounds had no such failure, so they look like an outside disturbance. They are kept and explained in `docs/runs-detailed.md`.
+ 
+**Summary across both days:** on Monday ML gives a significantly lower worst latency (p = 0.045) for ~14% more pods; on Saturday it costs the same as the HPA and is never slow, but the latency gain is not significant.
